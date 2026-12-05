@@ -1,5 +1,18 @@
 export type CyenooQrPayload =
   | {
+      type: "cyenoo_direct_qr";
+      transfer_id: string;
+      transfer_code: string;
+      sender_user_id: string;
+      sender_phone: string;
+      sender_name?: string;
+      recipient_phone: string;
+      recipient_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
+      amount: number;
+      description: string;
+      sig: string;
+    }
+  | {
       type: "cyenoo_pay";
       seller_phone: string;
       seller_name?: string;
@@ -28,6 +41,31 @@ export function decodeCyenooQr(raw: string): CyenooQrPayload | null {
   try {
     const jsonPart = trimmed.startsWith("CYENOO1:") ? trimmed.slice("CYENOO1:".length) : trimmed;
     const parsed = JSON.parse(jsonPart) as Partial<CyenooQrPayload>;
+
+    if (
+      parsed?.type === "cyenoo_direct_qr" &&
+      typeof parsed.transfer_id === "string" &&
+      typeof parsed.transfer_code === "string" &&
+      typeof parsed.recipient_phone === "string" &&
+      typeof parsed.sig === "string"
+    ) {
+      return {
+        type: "cyenoo_direct_qr",
+        transfer_id: parsed.transfer_id,
+        transfer_code: parsed.transfer_code,
+        sender_user_id: typeof parsed.sender_user_id === "string" ? parsed.sender_user_id : "",
+        sender_phone: typeof parsed.sender_phone === "string" ? parsed.sender_phone : "",
+        sender_name: typeof parsed.sender_name === "string" ? parsed.sender_name : undefined,
+        recipient_phone: parsed.recipient_phone,
+        recipient_operator:
+          parsed.recipient_operator === "Flooz (Moov)" ? "Flooz (Moov)" : "Mixx by Yas (Togocel)",
+        amount: Number(parsed.amount || 0),
+        description:
+          typeof parsed.description === "string" ? parsed.description : "Transfert direct Cyenoo",
+        sig: parsed.sig,
+      };
+    }
+
     if (parsed?.type === "cyenoo_pay" && typeof parsed.seller_phone === "string") {
       return {
         type: "cyenoo_pay",
@@ -39,6 +77,7 @@ export function decodeCyenooQr(raw: string): CyenooQrPayload | null {
         description: typeof parsed.description === "string" ? parsed.description : undefined,
       };
     }
+
     if (
       parsed?.type === "cyenoo_order" &&
       typeof parsed.tx_id === "string" &&
@@ -60,7 +99,6 @@ export function decodeCyenooQr(raw: string): CyenooQrPayload | null {
       };
     }
   } catch {
-    // Also accept plain phone number QR codes
     if (/^\+?\d{8,15}$/.test(trimmed.replace(/\s/g, ""))) {
       return {
         type: "cyenoo_pay",

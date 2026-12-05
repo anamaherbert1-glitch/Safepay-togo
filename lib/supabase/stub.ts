@@ -1527,6 +1527,99 @@ export function createStubSupabaseClient(): SupabaseClient {
             error: { message: "Le paiement direct lors de la commande est désactivé. Rechargez votre portefeuille." },
           };
 
+        case "confirm_direct_qr_transfer": {
+          const amount = Math.round(Number(args.p_montant || 0));
+          const transferCode = String(args.p_transfer_code || `QRT-${Date.now()}`);
+          const phone = normalizePhone(args.p_recipient_phone);
+          const operator = normalizeEscrowOperator(args.p_recipient_operator);
+          const desc = String(args.p_description || "Transfert direct QR");
+          const payoutRef = String(args.p_payout_reference || `QRDIR-${Date.now()}`);
+          if (!Number.isFinite(amount) || amount <= 0) {
+            return { data: null, error: { message: "Montant invalide." } };
+          }
+          if (store.wallet.balance < amount) {
+            return { data: null, error: { message: "Solde insuffisant pour ce transfert direct." } };
+          }
+          if (store.disbursements.some((d) => d.commande_id === transferCode)) {
+            return { data: { already_sent: true, wallet: store.wallet }, error: null };
+          }
+          const balBefore = store.wallet.balance;
+          store.wallet.balance = balBefore - amount;
+          store.wallet.solde = store.wallet.balance;
+          store.wallet.updated_at = nowIso(0);
+
+          store.wallet_ledger.unshift({
+            id: uuid(),
+            wallet_id: store.wallet.id,
+            entry_type: "debit",
+            amount,
+            balance_before: balBefore,
+            balance_after: store.wallet.balance,
+            locked_before: store.wallet.locked_balance,
+            locked_after: store.wallet.locked_balance,
+            description: `Transfert direct QR (${transferCode}) → ${phone} (${operator})`,
+            created_at: nowIso(0),
+          });
+
+          const txId = uuid();
+          store.transactions.unshift({
+            id: txId,
+            commande_id: transferCode,
+            account_id: store.wallet.account_id,
+            buyer_phone: normalizePhone(store.profile?.phone || store.session?.user?.phone),
+            seller_id: null,
+            seller_phone: phone,
+            seller_country: "TG",
+            description: `${desc} (Direct QR)`,
+            amount,
+            commission: 0,
+            currency: "XOF",
+            status: "completed",
+            escrow_statut: "LIBERE",
+            delivery_delay: null,
+            conditions: null,
+            expedie_at: nowIso(0),
+            auto_release_at: null,
+            payout_reference: payoutRef,
+            payout_status: "ENVOYE_DIRECT",
+            created_at: nowIso(0),
+            updated_at: nowIso(0),
+            buyer_total: amount,
+            escrow_amount: 0,
+            seller_net: amount,
+            provider_code: "wallet",
+            payment_method: "QR Direct sans escrow",
+            payment_source: "wallet",
+            recipient_operator: operator,
+            buyer_operator: null,
+            funding_status: "funded",
+            corridor_country: "TG",
+          });
+
+          store.disbursements.unshift({
+            id: uuid(),
+            commande_id: transferCode,
+            payout_reference: payoutRef,
+            amount,
+            phone,
+            operator,
+            status: "ENVOYE_DIRECT",
+            created_at: nowIso(0),
+          });
+
+          store.notifications.unshift({
+            id: uuid(),
+            user_id: userId,
+            title: "Transfert direct QR envoyé",
+            message: `${amount.toLocaleString("fr-FR")} F envoyés directement vers ${phone} (${operator}). Réf : ${payoutRef}`,
+            is_read: false,
+            created_at: nowIso(0),
+          });
+          pushAudit(store, "direct_qr_transfer_sent", `${transferCode}: ${amount} F → ${phone} (${operator})`);
+          saveStore(store);
+          return { data: { success: true, payout_reference: payoutRef, wallet: store.wallet }, error: null };
+        }
+
         case "mark_notification_read": {
           const n = store.notifications.find((x) => x.id === args.p_notification_id);
           if (n) n.is_read = true;

@@ -37,9 +37,36 @@ export type PendingRechargeRecord = {
   confirmed_at?: string;
 };
 
+export type DirectQrTransferStatus =
+  | "EN_ATTENTE_SCAN"
+  | "SCANNE_ATTENTE_BIOMETRIE"
+  | "ENVOYE_DIRECT"
+  | "ANNULE";
+
+export type DirectQrTransferRecord = {
+  id: string;
+  transfer_code: string;
+  sender_user_id: string;
+  sender_phone: string;
+  sender_name: string;
+  recipient_phone: string;
+  recipient_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
+  montant: number;
+  description: string;
+  statut: DirectQrTransferStatus;
+  scanned_by_user_id?: string | null;
+  scanned_by_phone?: string | null;
+  scanned_at?: string | null;
+  payout_reference?: string | null;
+  ussd_message?: string | null;
+  confirmed_at?: string | null;
+  created_at: string;
+};
+
 type GlobalEscrowState = {
   rechargements: Map<string, PendingRechargeRecord>;
   disbursements: Map<string, { payout_reference: string; amount: number; phone: string; operator: string; created_at: string }>;
+  qrTransfers: Map<string, DirectQrTransferRecord>;
 };
 
 const g = globalThis as typeof globalThis & { __cyenooEscrowServer?: GlobalEscrowState };
@@ -47,10 +74,16 @@ if (!g.__cyenooEscrowServer) {
   g.__cyenooEscrowServer = {
     rechargements: new Map(),
     disbursements: new Map(),
+    qrTransfers: new Map(),
   };
+} else if (!g.__cyenooEscrowServer.qrTransfers) {
+  g.__cyenooEscrowServer.qrTransfers = new Map();
 }
 
 export function getServerEscrowMemory(): GlobalEscrowState {
+  if (!g.__cyenooEscrowServer!.qrTransfers) {
+    g.__cyenooEscrowServer!.qrTransfers = new Map();
+  }
   return g.__cyenooEscrowServer!;
 }
 
@@ -65,7 +98,9 @@ export function normalizeOperator(raw: string): "Flooz (Moov)" | "Mixx by Yas (T
 
 export function normalizePhoneE164(raw: string): string {
   const clean = raw.replace(/[^\d+]/g, "");
+  if (!clean) return "";
   if (clean.startsWith("+")) return clean;
+  if (clean.startsWith("00") && clean.length > 4) return `+${clean.slice(2)}`;
   if (clean.startsWith("228") && clean.length >= 11) return `+${clean}`;
   if (clean.length === 8) return `+228${clean}`;
   return `+${clean}`;

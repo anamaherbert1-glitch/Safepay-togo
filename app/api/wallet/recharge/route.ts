@@ -144,15 +144,25 @@ export async function POST(req: Request) {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (supabaseUrl && serviceKey) {
       const admin = createSupabaseAdmin(supabaseUrl, serviceKey);
-      await admin.from("rechargements").insert({
-        user_id: userId,
-        montant: amount,
-        operateur,
-        telephone,
-        statut: "EN_ATTENTE",
-        reference_operateur: reference,
-        aggregateur,
-      });
+      const { data: acc } = await admin
+        .from("accounts")
+        .select("id")
+        .eq("user_id", userId)
+        .limit(1)
+        .maybeSingle();
+      await admin.from("rechargements").upsert(
+        {
+          user_id: userId,
+          account_id: acc?.id ?? null,
+          montant: amount,
+          operateur,
+          telephone,
+          statut: "EN_ATTENTE",
+          reference_operateur: reference,
+          aggregateur,
+        },
+        { onConflict: "reference_operateur" }
+      );
     }
 
     // Signed USSD webhook validation token (server-verifiable only by /api/webhooks/payment)

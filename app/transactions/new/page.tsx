@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronDown, QrCode, Send, Wallet, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, QrCode, Send, Wallet, X } from "lucide-react";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/navigation/AppShell";
 import { createClient } from "@/lib/supabase/client";
@@ -24,10 +24,15 @@ export default function NewTransactionPage() {
   const [deliveryDelay, setDeliveryDelay] = useState("");
   const [conditions, setConditions] = useState("");
   const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [myUserId, setMyUserId] = useState("");
   const [myPhone, setMyPhone] = useState("");
+  const [myName, setMyName] = useState("");
   const [phoneVerified, setPhoneVerified] = useState(true);
   const [feeConfig, setFeeConfig] = useState({ percent: 3 });
   const [qrUrl, setQrUrl] = useState("");
+  const [qrTransferId, setQrTransferId] = useState("");
+  const [qrTargetPhone, setQrTargetPhone] = useState("");
+  const [qrLiveStatus, setQrLiveStatus] = useState<string>("");
   const [qrOpen, setQrOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,6 +56,7 @@ export default function NewTransactionPage() {
     const syncData = () => {
       const s = createClient();
       Promise.all([
+        s.auth.getUser(),
         s.rpc("get_my_profile"),
         s.rpc("get_my_wallet"),
         s.rpc("calculate_transaction_fees", {
@@ -60,11 +66,13 @@ export default function NewTransactionPage() {
           p_payment_method_id: null,
         }),
       ])
-        .then(([profileRes, walletRes, feeRes]) => {
+        .then(([authRes, profileRes, walletRes, feeRes]) => {
           if (!active) return;
+          if (authRes.data?.user?.id) setMyUserId(authRes.data.user.id);
           const profile = Array.isArray(profileRes.data) ? profileRes.data[0] : profileRes.data;
           if (profile) {
             setMyPhone(String(profile.phone || ""));
+            setMyName(String(profile.full_name || ""));
             setPhoneVerified(Boolean(profile.phone_verified ?? true));
           }
           if (walletRes.data) {
@@ -88,17 +96,47 @@ export default function NewTransactionPage() {
     };
   }, [router]);
 
+  useEffect(() => {
+    if (!qrOpen || !qrTransferId) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/qr-transfer/status?id=${encodeURIComponent(qrTransferId)}`);
+        if (!res.ok || !active) return;
+        const json = await res.json();
+        const st = json?.transfer?.statut;
+        if (st && active) {
+          setQrLiveStatus(st);
+          if (st === "ENVOYE_DIRECT") {
+            window.dispatchEvent(new Event("cyenoo-store-updated"));
+          }
+        }
+      } catch {}
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [qrOpen, qrTransferId]);
+
   const numericAmount = useMemo(() => {
     const n = Math.round(Number(amount));
     return Number.isFinite(n) && n > 0 ? n : 0;
   }, [amount]);
 
   const insufficientBalance = numericAmount > 0 && walletBalance < numericAmount;
+  const canGenerateQr = !busy && numericAmount > 0 && walletBalance >= numericAmount && Boolean(recipientPhone.trim());
   const estimatedCommission = Math.round((numericAmount * feeConfig.percent) / 100);
   const sellerNet = Math.max(0, numericAmount - estimatedCommission);
 
   async function generateQr() {
     setError("");
+    if (!phoneVerified) {
+      setError("Vérifiez votre numéro par OTP avant de générer un code QR.");
+      return;
+    }
     const countryMeta = SAFE_PAY_COUNTRIES.find((c) => c.code === "TG");
     const phoneResult = countryMeta
       ? validatePhone(countryMeta.code, recipientPhone)
@@ -107,22 +145,81 @@ export default function NewTransactionPage() {
       setError(phoneResult.reason);
       return;
     }
-    const opLabel =
-      recipientOperator === "MOOV_TG" ? "Flooz (Moov)" : ("Mixx by Yas (Togocel)" as const);
-    const payload = encodeCyenooQr({
-      type: "cyenoo_pay",
-      seller_phone: phoneResult.e164,
-      seller_operator: opLabel,
-      amount: numericAmount > 0 ? numericAmount : undefined,
-      description: description.trim() || undefined,
-    });
-    const url = await QRCode.toDataURL(payload, {
-      width: 240,
-      margin: 2,
-      color: { dark: "#0b1b36", light: "#ffffff" },
-    });
-    setQrUrl(url);
-    setQrOpen(true);
+    if (numericAmount <= 0) {
+      setError("Entrez un montant valide pour générer le code QR.");
+      return;
+    }
+    if (walletBalance < numericAmount) {
+      setError(
+        `Solde insuffisant (${money(walletBalance)}). Rechargez votre portefeuille pour pouvoir générer un code QR.`
+      );
+      return;
+    }
+    if (myPhone && phoneResult.e164 === myPhone) {
+      setError("Vous ne pouvez pas générer un code QR pour votre propre numéro.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const s = createClient();
+      const {
+        data: { user },
+      } = await s.auth.getUser();
+      const uid = user?.id || myUserId;
+      if (!uid) throw new Error("Session expirée.");
+
+      const opLabel =
+        recipientOperator === "MOOV_TG" ? "Flooz (Moov)" : ("Mixx by Yas (Togocel)" as const);
+
+      const res = await fetch("/api/qr-transfer/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sender_user_id: uid,
+          sender_phone: myPhone,
+          sender_name: myName || "Expéditeur Cyenoo",
+          recipient_phone: phoneResult.e164,
+          recipient_operator: opLabel,
+          montant: numericAmount,
+          wallet_balance: walletBalance,
+          description: description.trim() || "Transfert direct QR",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Impossible de générer le code QR.");
+      }
+
+      const payload = encodeCyenooQr({
+        type: "cyenoo_direct_qr",
+        transfer_id: json.transfer.id,
+        transfer_code: json.transfer.transfer_code,
+        sender_user_id: uid,
+        sender_phone: json.transfer.sender_phone,
+        sender_name: json.transfer.sender_name,
+        recipient_phone: json.transfer.recipient_phone,
+        recipient_operator: opLabel,
+        amount: numericAmount,
+        description: json.transfer.description,
+        sig: json.qr_sig,
+      });
+
+      const url = await QRCode.toDataURL(payload, {
+        width: 240,
+        margin: 2,
+        color: { dark: "#0b1b36", light: "#ffffff" },
+      });
+      setQrTransferId(json.transfer.id);
+      setQrTargetPhone(json.transfer.recipient_phone);
+      setQrLiveStatus("EN_ATTENTE_SCAN");
+      setQrUrl(url);
+      setQrOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de générer le code QR.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -140,7 +237,7 @@ export default function NewTransactionPage() {
       : { valid: false as const, e164: "", reason: "Pays invalide." };
 
     if (!recipientOperator) {
-      setError("Choisissez l'opérateur du vendeur.");
+      setError("Choisissez l'opérateur du destinataire.");
       return;
     }
     if (!phoneResult.valid) {
@@ -189,7 +286,7 @@ export default function NewTransactionPage() {
       <section className="sp-page">
         <div className="sp-page-head">
           <h1 className="sp-title" style={{ marginBottom: 0 }}>
-            Nouvelle commande Escrow
+            Envoyer de l&apos;argent
           </h1>
         </div>
 
@@ -211,7 +308,7 @@ export default function NewTransactionPage() {
           />
 
           <label>
-            Numéro du vendeur
+            Numéro de retrait du destinataire
             <input
               inputMode="tel"
               autoComplete="tel"
@@ -223,11 +320,11 @@ export default function NewTransactionPage() {
           </label>
 
           <label>
-            Produit ou service
+            Produit ou motif
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex. Téléphone, paire de chaussures..."
+              placeholder="Ex. Téléphone, transfert direct..."
               required
             />
           </label>
@@ -294,13 +391,13 @@ export default function NewTransactionPage() {
           )}
 
           {numericAmount > 0 && (
-            <div className="sp-total-banner" aria-label="Total à bloquer" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+            <div className="sp-total-banner" aria-label="Total à payer" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Total débité &amp; bloqué en escrow</span>
+                <span>Total à payer</span>
                 <strong className="tabular-nums">{money(numericAmount)}</strong>
               </div>
               <small style={{ fontSize: 11.5, opacity: 0.85 }}>
-                Commission Cyenoo ({feeConfig.percent}% = {money(estimatedCommission)}) · Net versé au vendeur après validation : {money(sellerNet)}
+                Escrow ({feeConfig.percent}% = {money(estimatedCommission)} · Net {money(sellerNet)}) ou Transfert direct immédiat par Code QR
               </small>
             </div>
           )}
@@ -309,7 +406,7 @@ export default function NewTransactionPage() {
             <div className="sp-form-error" role="alert" style={{ display: "grid", gap: 8, marginTop: 0 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 <AlertTriangle size={16} />
-                Solde insuffisant ({money(walletBalance)} disponibles). Veuillez recharger.
+                Solde insuffisant ({money(walletBalance)}). Impossible de commander ou de générer un code QR.
               </span>
               <button
                 type="button"
@@ -340,8 +437,9 @@ export default function NewTransactionPage() {
             <button
               type="button"
               className="sp-secondary-button"
-              disabled={busy}
+              disabled={!canGenerateQr}
               onClick={() => void generateQr()}
+              title={insufficientBalance ? "Solde insuffisant pour générer un code QR" : "Générer un code QR direct"}
             >
               <QrCode size={17} strokeWidth={2.3} />
               <span>Code QR</span>
@@ -354,7 +452,7 @@ export default function NewTransactionPage() {
             <div className="sp-sheet" onClick={(e) => e.stopPropagation()} style={{ justifyItems: "center" }}>
               <div className="sp-sheet-handle" />
               <div className="sp-section-head" style={{ width: "100%", marginBottom: 0 }}>
-                <h3 style={{ margin: 0, fontSize: 16 }}>Code QR de paiement</h3>
+                <h3 style={{ margin: 0, fontSize: 16 }}>Code QR Transfert Direct</h3>
                 <button
                   type="button"
                   className="sp-secondary-button"
@@ -366,11 +464,25 @@ export default function NewTransactionPage() {
               </div>
               <div style={{ background: "#fff", padding: 12, borderRadius: 16 }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qrUrl} alt="QR paiement Cyenoo" width={210} height={210} />
+                <img src={qrUrl} alt="QR transfert direct Cyenoo" width={210} height={210} />
               </div>
               <p className="sp-muted" style={{ textAlign: "center", fontSize: 12.5 }}>
-                Scannez ce QR depuis la barre du bas pour exécuter cette commande escrow.
+                Réservé exclusivement au numéro <strong>{qrTargetPhone}</strong> · Sans blocage escrow.
               </p>
+              {qrLiveStatus === "ENVOYE_DIRECT" ? (
+                <p className="sp-success-note" role="status">
+                  <CheckCircle2 size={16} />
+                  <span>Transfert direct envoyé avec succès !</span>
+                </p>
+              ) : qrLiveStatus === "SCANNE_ATTENTE_BIOMETRIE" ? (
+                <p className="sp-muted" style={{ color: "var(--sp-primary)", fontWeight: 700 }}>
+                  Code scanné ! Confirmez avec votre biométrie dans la fenêtre qui vient de s&apos;ouvrir.
+                </p>
+              ) : (
+                <p className="sp-muted" style={{ fontSize: 12 }}>
+                  En attente que {qrTargetPhone} scanne ce code QR…
+                </p>
+              )}
             </div>
           </div>
         )}

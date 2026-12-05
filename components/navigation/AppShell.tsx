@@ -11,6 +11,7 @@ import { AmbientArtwork } from "@/components/ui/AmbientArtwork";
 import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { CyenooLockScreen } from "@/components/auth/CyenooLockScreen";
 import { QrScannerModal } from "@/components/ui/QrScannerModal";
+import { DirectQrBiometricPopup } from "@/components/ui/DirectQrBiometricPopup";
 
 const PROFILE_FLAG = "cyenoo-profile-complete";
 const BIO_FLAG = "cyenoo-biometric-unlocked";
@@ -87,6 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [lockUserName, setLockUserName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(() => memoryAvatarUrl);
   const [headerBalance, setHeaderBalance] = useState<number | null>(null);
+  const [currentUserId, setCurrentUserId] = useState("");
+  const [currentUserPhone, setCurrentUserPhone] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
 
   const leftItems = [
@@ -152,6 +155,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           user = u2;
         }
+        if (user?.id) setCurrentUserId(user.id);
+        if (user?.phone) setCurrentUserPhone(user.phone);
 
         const cachedComplete =
           typeof window !== "undefined" &&
@@ -202,6 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               const sec = secRes?.data as { biometric_enabled?: boolean } | null;
               const prof = Array.isArray(profRes?.data) ? profRes.data[0] : profRes?.data;
               if (prof?.full_name) setLockUserName(prof.full_name);
+              if (prof?.phone) setCurrentUserPhone(String(prof.phone));
               if (sec?.biometric_enabled) {
                 setLocked(true);
               }
@@ -427,6 +433,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
+      {currentUserId && (
+        <DirectQrBiometricPopup userId={currentUserId} userPhone={currentUserPhone} />
+      )}
     </div>
   );
 }

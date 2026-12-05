@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import {
   getServerEscrowMemory,
   hmacSign,
@@ -45,6 +46,11 @@ export async function POST(req: Request) {
     const commission = Math.round((montantTotal * commissionPct) / 100);
     const montantVendeur = Math.max(0, montantTotal - commission);
 
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseAdmin =
+      supabaseUrl && serviceKey ? createSupabaseAdmin(supabaseUrl, serviceKey) : null;
+
     const mem = getServerEscrowMemory();
     const existing = mem.disbursements.get(commandeId);
     if (existing) {
@@ -57,6 +63,24 @@ export async function POST(req: Request) {
         vendeur_telephone: existing.phone,
         vendeur_operateur: existing.operator,
       });
+    }
+    if (supabaseAdmin) {
+      const { data: dbExisting } = await supabaseAdmin
+        .from("disbursements")
+        .select("*")
+        .eq("commande_id", commandeId)
+        .maybeSingle();
+      if (dbExisting) {
+        return NextResponse.json({
+          success: true,
+          already_disbursed: true,
+          payout_reference: dbExisting.payout_reference,
+          commission: Number(dbExisting.commission ?? commission),
+          montant_vendeur: Number(dbExisting.amount ?? montantVendeur),
+          vendeur_telephone: dbExisting.phone,
+          vendeur_operateur: dbExisting.operator,
+        });
+      }
     }
 
     const payoutReference = `DISB-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;

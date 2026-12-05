@@ -52,7 +52,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Référence opérateur manquante." }, { status: 400 });
     }
 
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseAdmin =
+      supabaseUrl && serviceKey ? createSupabaseAdmin(supabaseUrl, serviceKey) : null;
+
     let record = mem.rechargements.get(ref);
+    if (!record && supabaseAdmin) {
+      const { data: dbRec } = await supabaseAdmin
+        .from("rechargements")
+        .select("*")
+        .eq("reference_operateur", ref)
+        .maybeSingle();
+      if (dbRec) {
+        record = {
+          reference_operateur: dbRec.reference_operateur,
+          user_id: dbRec.user_id,
+          montant: Number(dbRec.montant),
+          operateur: normalizeOperator(dbRec.operateur) || "Mixx by Yas (Togocel)",
+          telephone: dbRec.telephone,
+          statut: dbRec.statut,
+          aggregateur: dbRec.aggregateur,
+          created_at: dbRec.created_at,
+          confirmed_at: dbRec.confirmed_at || undefined,
+        };
+        mem.rechargements.set(ref, record);
+      }
+    }
 
     // Case 2: CinetPay IPN server verification if CinetPay keys are present
     const cinetpayApiKey = process.env.CINETPAY_APIKEY;
@@ -135,43 +161,55 @@ export async function POST(req: Request) {
     mem.rechargements.set(ref, record);
 
     // If Supabase service role is configured, persist atomically in Postgres
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (supabaseUrl && serviceKey) {
-      const admin = createSupabaseAdmin(supabaseUrl, serviceKey);
-      const { data: existing } = await admin
+    if (supabaseAdmin) {
+      const { data: existing } = await supabaseAdmin
         .from("rechargements")
         .select("*")
         .eq("reference_operateur", ref)
         .maybeSingle();
 
       if (existing && existing.statut !== "CONFIRME") {
-        await admin
+        await supabaseAdmin
           .from("rechargements")
           .update({ statut: "CONFIRME", confirmed_at: record.confirmed_at })
           .eq("id", existing.id);
 
-        const { data: account } = await admin
+        const { data: account } = await supabaseAdmin
           .from("accounts")
           .select("id")
           .eq("user_id", record.user_id)
           .maybeSingle();
 
         if (account) {
-          const { data: wallet } = await admin
+          const { data: wallet } = await supabaseAdmin
             .from("wallets")
             .select("*")
             .eq("account_id", account.id)
             .maybeSingle();
 
           if (wallet) {
-            const newBalance = Number(wallet.balance || 0) + record.montant;
-            await admin
+            const oldBalance = Number(wallet.balance || 0);
+            const newBalance = oldBalance + record.montant;
+            await supabaseAdmin
               .from("wallets")
               .update({ balance: newBalance, updated_at: record.confirmed_at })
               .eq("id", wallet.id);
 
-            await admin.from("notifications").insert({
+            await supabaseAdmin.from("wallet_ledger").insert({
+              account_id: account.id,
+              wallet_id: wallet.id,
+              entry_type: "deposit",
+              amount: record.montant,
+              balance_before: oldBalance,
+              balance_after: newBalance,
+              locked_before: Number(wallet.locked_balance || 0),
+              locked_after: Number(wallet.locked_balance || 0),
+              description: `Rechargement ${record.operateur} (${ref})`,
+              reference_type: "rechargement",
+              reference_id: existing.id,
+            });
+
+            await supabaseAdmin.from("notifications").insert({
               user_id: record.user_id,
               title: "Portefeuille rechargé",
               message: `Votre portefeuille a été rechargé de ${record.montant.toLocaleString("fr-FR")} F. Nouveau solde : ${newBalance.toLocaleString("fr-FR")} F.`,

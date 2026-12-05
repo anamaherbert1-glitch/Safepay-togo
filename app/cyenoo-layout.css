@@ -1861,6 +1861,11 @@ button.sp-notification-row:hover {
   height: 26px;
 }
 
+.sp-qr-popup {
+  max-height: 82dvh;
+  overflow-y: auto;
+}
+
 .sp-scanner-overlay {
   position: fixed;
   top: 0;

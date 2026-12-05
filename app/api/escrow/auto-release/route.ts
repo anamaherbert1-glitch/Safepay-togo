@@ -14,26 +14,15 @@ export async function POST() {
     }
 
     const admin = createSupabaseAdmin(supabaseUrl, serviceKey);
-    const nowIso = new Date().toISOString();
-    const { data: due } = await admin
-      .from("transactions_escrow")
-      .select("*")
-      .eq("statut", "EXPEDIE")
-      .lte("auto_release_at", nowIso);
-
-    const released: string[] = [];
-    for (const row of due ?? []) {
-      await admin
-        .from("transactions_escrow")
-        .update({ statut: "LIBERE", payout_status: "AUTO_72H_RELEASED", updated_at: nowIso })
-        .eq("id", row.id);
-      released.push(row.commande_id);
+    const { data, error } = await admin.rpc("check_auto_release_escrow");
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     return NextResponse.json({
       success: true,
-      released_count: released.length,
-      released,
+      ...(typeof data === "object" && data ? data : {}),
+      checked_at: new Date().toISOString(),
     });
   } catch (err) {
     return NextResponse.json(
