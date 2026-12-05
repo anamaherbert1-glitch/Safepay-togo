@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { SAFE_PAY_COUNTRIES, onlyPhoneCharacters, validatePhone } from "@/lib/phone";
 import {
-  CYENOO_CORRIDORS,
   CorridorCountry,
   PaymentSource,
   corridorFromCountryCode,
@@ -53,7 +52,6 @@ export default function NewTransactionPage() {
   const [busy, setBusy] = useState(false);
   const [loadingFees, setLoadingFees] = useState(false);
   const [error, setError] = useState("");
-  const [countryReady, setCountryReady] = useState(false);
   const [buyerPhone, setBuyerPhone] = useState("");
 
   const operators = useMemo(() => operatorsForCountry(corridor), [corridor]);
@@ -72,7 +70,6 @@ export default function NewTransactionPage() {
       } catch {
         /* keep defaults */
       } finally {
-        if (active) setCountryReady(true);
       }
     })();
     return () => {
@@ -239,8 +236,6 @@ export default function NewTransactionPage() {
       setBusy(false);
     }
   }
-
-  const corridorLabel = CYENOO_CORRIDORS.find((c) => c.code === corridor)?.label ?? corridor;
 
   return (
     <main className="sp-page" style={{ padding: "8px 16px 28px" }}>
