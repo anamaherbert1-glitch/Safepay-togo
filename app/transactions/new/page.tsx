@@ -255,71 +255,17 @@ export default function NewTransactionPage() {
       </div>
 
       <form className="sp-form" onSubmit={submit}>
-        <section className="sp-section-card">
-          <h2>1. Comment payez-vous ?</h2>
-          <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
-            <label
-              style={{
-                display: "flex",
-                gap: 12,
-                padding: 14,
-                borderRadius: 14,
-                border:
-                  paymentSource === "wallet"
-                    ? "1.5px solid #3b82f6"
-                    : "1px solid rgba(148,163,184,.25)",
-                cursor: "pointer",
-                background: "var(--sp-card)",
-              }}
-            >
-              <input
-                type="radio"
-                name="paymentSource"
-                checked={paymentSource === "wallet"}
-                onChange={() => setPaymentSource("wallet")}
-              />
-              <span>
-                <strong>Paiement par wallet</strong>
-                <br />
-                <small className="sp-muted">
-                  Utilise le solde Cyenoo. Rechargez d&apos;abord si besoin.
-                </small>
-              </span>
-            </label>
-            <label
-              style={{
-                display: "flex",
-                gap: 12,
-                padding: 14,
-                borderRadius: 14,
-                border:
-                  paymentSource === "direct_mm"
-                    ? "1.5px solid #3b82f6"
-                    : "1px solid rgba(148,163,184,.25)",
-                cursor: "pointer",
-                background: "var(--sp-card)",
-              }}
-            >
-              <input
-                type="radio"
-                name="paymentSource"
-                checked={paymentSource === "direct_mm"}
-                onChange={() => setPaymentSource("direct_mm")}
-              />
-              <span>
-                <strong>Paiement direct Mobile Money</strong>
-                <br />
-                <small className="sp-muted">
-                  Prélèvement immédiat sur l&apos;opérateur de votre pays ({corridorLabel}).
-                </small>
-              </span>
-            </label>
+        <section className="cyenoo-payment-choice">
+          <div className="cyenoo-step-label">MODE DE PAIEMENT</div>
+          <div className="cyenoo-choice-switch" role="group" aria-label="Mode de paiement">
+            <button type="button" className={paymentSource==="wallet"?"active":""} onClick={()=>setPaymentSource("wallet")}><span className="cyenoo-choice-icon">◈</span><span><strong>Wallet Cyenoo</strong><small>Solde disponible</small></span></button>
+            <button type="button" className={paymentSource==="direct_mm"?"active":""} onClick={()=>setPaymentSource("direct_mm")}><span className="cyenoo-choice-icon">ϟ</span><span><strong>Mobile Money</strong><small>Paiement direct</small></span></button>
           </div>
         </section>
 
-        <section className="sp-section-card" style={{ marginTop: 12 }}>
-          <h2>2. Destinataire (Mobile Money)</h2>
-          <label>
+        <section className="cyenoo-recipient-section">
+          <div className="cyenoo-section-title"><span className="cyenoo-step-number">01</span><div><h2>Destinataire</h2><p>Choisissez son opérateur et indiquez son numéro.</p></div></div>
+          <label className="cyenoo-country-select">
             Pays
             <select
               value={corridor}
@@ -333,9 +279,7 @@ export default function NewTransactionPage() {
               ))}
             </select>
           </label>
-          <p className="sp-muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Même pays uniquement. Les badges affichent les opérateurs disponibles.
-          </p>
+          <p className="cyenoo-country-hint">Pays du destinataire · {corridorLabel}</p>
           <label style={{ marginTop: 12 }}>
             Numéro du destinataire
             <input
@@ -347,8 +291,8 @@ export default function NewTransactionPage() {
             />
           </label>
 
-          <div style={{ marginTop: 12 }}>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>Opérateur du destinataire</span>
+          <div className="cyenoo-operator-picker">
+            <span className="cyenoo-field-label">Opérateur du destinataire</span>
             <OperatorBadgeGrid
               operators={operators}
               value={recipientOperator}
@@ -357,8 +301,8 @@ export default function NewTransactionPage() {
           </div>
 
           {paymentSource === "direct_mm" && (
-            <div style={{ marginTop: 14 }}>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>Votre opérateur (paiement)</span>
+            <div className="cyenoo-operator-picker cyenoo-buyer-operator">
+              <span className="cyenoo-field-label">Votre opérateur (paiement)</span>
               <OperatorBadgeGrid
                 operators={operators}
                 value={buyerOperator}
@@ -368,8 +312,8 @@ export default function NewTransactionPage() {
           )}
         </section>
 
-        <section className="sp-section-card" style={{ marginTop: 12 }}>
-          <h2>3. Détails de la transaction</h2>
+        <section className="cyenoo-details-section">
+          <div className="cyenoo-section-title"><span className="cyenoo-step-number">02</span><div><h2>Détails de la transaction</h2><p>Décrivez le paiement et son montant.</p></div></div>
           <label>
             Description
             <input
@@ -410,34 +354,7 @@ export default function NewTransactionPage() {
 
         {loadingFees && <p className="sp-muted">Calcul des frais…</p>}
         {fees && (
-          <section className="sp-section-card" style={{ marginTop: 12 }}>
-            <h2>Récapitulatif</h2>
-            <div className="sp-detail-grid">
-              <div>
-                <span>Montant</span>
-                <strong>{money(fees.gross_amount)}</strong>
-              </div>
-              <div>
-                <span>Protection Cyenoo</span>
-                <strong>{money(fees.safepay_fee)}</strong>
-              </div>
-              <div>
-                <span>Total à payer</span>
-                <strong>{money(fees.buyer_total)}</strong>
-              </div>
-              <div>
-                <span>Bloqué (escrow)</span>
-                <strong>{money(fees.escrow_amount)}</strong>
-              </div>
-              <div>
-                <span>Destinataire recevra</span>
-                <strong>{money(fees.seller_net)}</strong>
-              </div>
-            </div>
-            <p style={{ marginTop: 12, fontSize: 13, color: "var(--sp-muted)" }}>
-              L&apos;argent reste bloqué dans Cyenoo jusqu&apos;à validation.
-            </p>
-          </section>
+          <section className="cyenoo-total-summary"><span>Total à payer</span><strong>{money(fees.buyer_total)}</strong><small>Les fonds sont protégés par Cyenoo jusqu’à validation.</small></section>
         )}
 
         {error && (
@@ -446,15 +363,7 @@ export default function NewTransactionPage() {
           </p>
         )}
 
-        <div className="sp-inline-actions" style={{ marginTop: 16 }}>
-          <button
-            type="button"
-            className="sp-secondary-button"
-            onClick={() => router.back()}
-            disabled={busy}
-          >
-            Retour
-          </button>
+        <div className="cyenoo-submit-wrap">
           <button type="submit" className="safepay-primary cyenoo-primary" disabled={busy}>
             {busy
               ? "Traitement…"
