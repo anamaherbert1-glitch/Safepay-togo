@@ -52,7 +52,7 @@
   justify-content: center !important;
   width: 100% !important;
   min-height: 100svh !important;
-  padding: 88px 16px 28px !important;
+  padding: 88px 16px 88px !important;
   margin: 0 !important;
 }
 .auth-screen .auth-card {
@@ -63,6 +63,6 @@
 @media (max-height: 700px) {
   .auth-screen .auth-content {
     padding-top: 76px !important;
-    padding-bottom: 18px !important;
+    padding-bottom: 76px !important;
   }
 }
