@@ -1,7 +1,7 @@
 "use client";
 
-import AdminDashboardLegacy from "./AdminDashboardLegacy";
+import { AdminCreatorShell } from "@/components/admin/AdminCreatorShell";
 
 export default function AdminPage() {
-  return <AdminDashboardLegacy />;
+  return <AdminCreatorShell />;
 }
