@@ -483,9 +483,9 @@ export default function AdminDashboardLegacy() {
             </div>
             <div className="adm-kpis">
               {[
-                ["Volume total", stats.volume_total ?? stats.total_volume, true],
-                ["Frais collectés", stats.fees_total ?? stats.total_fees, true],
-                ["Commissions", stats.commissions_total, true],
+                ["Volume total", stats.transactions_volume_total ?? stats.volume_total ?? stats.total_volume, true],
+                ["Frais collectés", stats.commission_revenue_total ?? stats.fees_total ?? stats.total_fees, true],
+                ["Portefeuilles bloqués", stats.wallets_total_locked, true],
               ].map(([label, value, isMoney]) => (
                 <div className="adm-kpi" key={String(label)}>
                   <div className="adm-kpi-top">
