@@ -104,3 +104,10 @@ body{background:radial-gradient(ellipse at 8% 0%,rgba(118,87,246,.09),transparen
 .auth-screen .phone-row select,.auth-screen .phone-row input{min-height:54px!important;border-radius:15px!important;padding:0 12px!important}
 .auth-screen .safepay-primary{color:#fff!important;-webkit-text-fill-color:#fff!important}
 @media(max-width:370px){.auth-screen .phone-row{grid-template-columns:104px minmax(0,1fr)!important}}
+
+/* Auth card vertical balance and crisp flag rendering */
+.auth-screen .auth-content{min-height:0}
+.auth-screen .phone-row>select{padding-left:46px!important;text-overflow:ellipsis}
+.auth-screen .phone-country-flag{z-index:3}
+.auth-screen .auth-card .sp-muted{line-height:1.5}
+.sp-language-switcher button svg{flex:0 0 auto}
