@@ -194,7 +194,7 @@ export default function Home() {
       </section>
       <style>{`
         .cy-entry .onboarding-logo strong {
-          color: #0f294d !important;
+          color: #ffffff !important;
           opacity: 1 !important;
           font-weight: 850;
         }
@@ -226,20 +226,22 @@ export default function Home() {
           opacity: 1 !important;
         }
         .cy-entry-copy h1 {
-          color: #101828 !important;
+          color: #ffffff !important;
           opacity: 1 !important;
-          -webkit-text-fill-color: #101828 !important;
+          -webkit-text-fill-color: #ffffff !important;
         }
         .cy-entry-copy p {
-          color: #344054 !important;
+          color: #D8E2F5 !important;
           opacity: 1 !important;
           font-weight: 500;
           line-height: 1.55;
         }
         .cy-entry .onboarding-secondary {
-          color: #155eef !important;
+          color: #75A5FF !important;
           font-weight: 800;
         }
+        .cy-entry .onboarding-primary { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+        .cy-entry .onboarding-actions { width: 100%; }
       `}</style>
     </main>
   );
