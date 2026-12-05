@@ -69,3 +69,12 @@ body{background:radial-gradient(ellipse at 8% 0%,rgba(118,87,246,.09),transparen
 @media(min-width:760px){.cyenoo-sheet-backdrop{align-items:flex-end}.cyenoo-activity-sheet{margin:0 auto}.cyenoo-recipient-section,.cyenoo-details-section{padding:22px 4px}.cyenoo-choice-switch button{padding:14px 16px}}
 @media(max-width:380px){.cyenoo-operator-picker button{min-width:0;flex:1}.cyenoo-choice-switch button{padding:10px 8px;gap:7px}.cyenoo-choice-switch strong{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.cyenoo-sheet-backdrop,.cyenoo-activity-sheet{animation:none!important}}
+
+/* Softer lists and more breathing room on the home screen */
+.sp-notification-row{border:0!important;border-bottom:1px solid rgba(120,132,164,.10)!important;border-radius:12px!important;background:transparent!important}
+.sp-notification-row:last-child{border-bottom:0!important}
+.sp-secondary-button,.sp-back{border:0!important;box-shadow:none!important;background:#EEF1FA!important}
+.sp-secondary-button:hover,.sp-back:hover{background:#E7EAFE!important;color:#514DCE!important}
+.sp-dashboard-greeting~.sp-title~.sp-balance-card~.sp-quick-actions+.sp-section-card{margin-top:28px!important}
+.sp-action svg,.service-icon svg,.sp-bottom-nav svg{stroke:currentColor}
+.sp-tx-side .sp-status{font-weight:800}
