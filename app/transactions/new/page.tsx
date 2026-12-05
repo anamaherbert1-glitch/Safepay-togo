@@ -69,7 +69,6 @@ export default function NewTransactionPage() {
         if (profile?.phone) setBuyerPhone(String(profile.phone));
       } catch {
         /* keep defaults */
-      } finally {
       }
     })();
     return () => {
