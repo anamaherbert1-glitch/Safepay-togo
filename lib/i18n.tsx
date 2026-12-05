@@ -1,3 +1,4 @@
+import { CountryFlag } from "@/lib/flags";
 "use client";
 import { useEffect, useState } from "react";
 import { getLanguage, setLanguage, type CyenooLanguage } from "@/lib/preferences";
@@ -59,10 +60,10 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? "sp-language-switcher compact" : "sp-language-switcher"} aria-label="Language">
       <button className={language === "fr" ? "active" : ""} onClick={() => changeLanguage("fr")} aria-pressed={language === "fr"}>
-        🇫🇷 FR
+        <CountryFlag code="FR" /> FR
       </button>
       <button className={language === "en" ? "active" : ""} onClick={() => changeLanguage("en")} aria-pressed={language === "en"}>
-        🇬🇧 EN
+        <CountryFlag code="GB" /> EN
       </button>
     </div>
   );
