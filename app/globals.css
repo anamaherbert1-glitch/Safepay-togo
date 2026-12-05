@@ -13,3 +13,9 @@
 .sp-language-switcher button{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .sp-language-switcher button svg{display:block;width:18px;height:12px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
 @media(max-height:700px){.auth-screen .auth-content{padding-top:18px;padding-bottom:24px}}
+
+/* Remove the back control from authentication headers; keep brand centered */
+.auth-screen .auth-header{position:relative;justify-content:flex-end!important}
+.auth-screen .auth-header>strong{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
+.auth-screen .auth-header .sp-language-switcher{margin-left:auto;position:relative;z-index:1}
+.auth-screen .auth-back-button{display:none!important}
