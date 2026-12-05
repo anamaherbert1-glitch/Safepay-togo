@@ -75,7 +75,10 @@ export function AdminCreatorShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Creator Studio Lock state
-  const [creatorPin, setCreatorPin] = useState("123456");
+  const [creatorPin, setCreatorPin] = useState("");
+  const [authReady, setAuthReady] = useState(false);
+  const [authorized, setAuthorized] = useState(false);
+  const [authMessage, setAuthMessage] = useState("Vérification de votre accès administrateur…");
   const [locked, setLocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
@@ -104,20 +107,34 @@ export function AdminCreatorShell() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [toast]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const savedPin = window.localStorage.getItem(CREATOR_PIN_KEY);
-      if (savedPin && /^\d{6}$/.test(savedPin)) setCreatorPin(savedPin);
-      if (window.sessionStorage.getItem(CREATOR_LOCKED_KEY) === "1") {
-        setLocked(true);
+    let active = true;
+    const s = createClient();
+    const verifyAccess = async () => {
+      const { data: sessionData, error: sessionError } = await s.auth.getSession();
+      if (!active) return;
+      if (sessionError || !sessionData.session) {
+        setAuthMessage("Connectez-vous avec un compte administrateur Cyenoo.");
+        setAuthReady(true);
+        return;
       }
-    } catch {}
+      const { data: isAdmin, error: adminError } = await s.rpc("is_admin");
+      if (!active) return;
+      if (adminError || isAdmin !== true) {
+        setAuthMessage("Ce compte ne dispose pas des droits administrateur.");
+        setAuthReady(true);
+        return;
+      }
+      setAuthorized(true);
+      setAuthReady(true);
+      try {
+        const savedPin = window.localStorage.getItem(CREATOR_PIN_KEY);
+        if (savedPin && /^\\d{6}$/.test(savedPin)) setCreatorPin(savedPin);
+        if (window.sessionStorage.getItem(CREATOR_LOCKED_KEY) === "1" && savedPin) setLocked(true);
+      } catch {}
+    };
+    void verifyAccess();
+    const { data: authListener } = s.auth.onAuthStateChange(() => { void verifyAccess(); });
+    return () => { active = false; authListener.subscription.unsubscribe(); };
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -211,7 +228,7 @@ export function AdminCreatorShell() {
       window.removeEventListener("cyenoo-store-updated", onStore);
       window.removeEventListener("storage", onStorage);
     };
-  }, [refreshAll]);
+  }, [refreshAll, authorized]);
 
   const openDisputes = useMemo(
     () => disputes.filter((d) => d.status === "open" || d.status === "under_review"),
@@ -261,6 +278,14 @@ export function AdminCreatorShell() {
     try {
       window.localStorage.setItem(CREATOR_PIN_KEY, nextPin);
     } catch {}
+  }
+
+  if (!authReady) {
+    return <main className="cs-lock-screen"><section className="cs-lock-card"><strong>Cyenoo Studio</strong><p>{authMessage}</p></section></main>;
+  }
+
+  if (!authorized) {
+    return <main className="cs-lock-screen"><section className="cs-lock-card"><div className="cs-brand-mark">C</div><h1>Accès administrateur</h1><p>{authMessage}</p><button type="button" className="cs-btn cs-btn-primary" onClick={() => window.location.assign("/login")}>Se connecter</button></section></main>;
   }
 
   if (locked) {
