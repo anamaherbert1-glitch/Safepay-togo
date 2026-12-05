@@ -19,3 +19,50 @@
 .auth-screen .auth-header>strong{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
 .auth-screen .auth-header .sp-language-switcher{margin-left:auto;position:relative;z-index:1}
 .auth-screen .auth-back-button{display:none!important}
+
+
+/* Final auth layout: center the white card in the viewport and remove header back controls */
+.auth-screen {
+  position: relative !important;
+  min-height: 100svh !important;
+}
+.auth-screen .auth-header {
+  position: absolute !important;
+  inset: 0 0 auto 0 !important;
+  z-index: 5 !important;
+  min-height: 64px !important;
+  width: 100% !important;
+  pointer-events: none !important;
+}
+.auth-screen .auth-header > strong,
+.auth-screen .auth-header .sp-language-switcher {
+  pointer-events: auto !important;
+}
+.auth-screen .auth-header > button,
+.auth-screen .auth-header > a,
+.auth-screen .auth-header .auth-back-button,
+.auth-screen .auth-header .sp-back,
+.auth-screen .auth-header [aria-label="Retour"],
+.auth-screen .auth-header [aria-label="Back"] {
+  display: none !important;
+}
+.auth-screen .auth-content {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-height: 100svh !important;
+  padding: 88px 16px 28px !important;
+  margin: 0 !important;
+}
+.auth-screen .auth-card {
+  width: 100% !important;
+  margin: 0 !important;
+  transform: translateY(0) !important;
+}
+@media (max-height: 700px) {
+  .auth-screen .auth-content {
+    padding-top: 76px !important;
+    padding-bottom: 18px !important;
+  }
+}
