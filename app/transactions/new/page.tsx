@@ -264,22 +264,7 @@ export default function NewTransactionPage() {
         </section>
 
         <section className="cyenoo-recipient-section">
-          <div className="cyenoo-section-title"><span className="cyenoo-step-number">01</span><div><h2>Destinataire</h2><p>Choisissez son opérateur et indiquez son numéro.</p></div></div>
-          <label className="cyenoo-country-select">
-            Pays
-            <select
-              value={corridor}
-              onChange={(e) => setCorridor(e.target.value as CorridorCountry)}
-              disabled={!countryReady}
-            >
-              {CYENOO_CORRIDORS.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="cyenoo-country-hint">Pays du destinataire · {corridorLabel}</p>
+          <div className="cyenoo-section-title"><span className="cyenoo-step-number">01</span><div><h2>Destinataire</h2><p>Opérateur Mobile Money et numéro du destinataire.</p></div></div>
           <label style={{ marginTop: 12 }}>
             Numéro du destinataire
             <input
