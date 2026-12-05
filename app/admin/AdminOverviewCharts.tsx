@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type Point = Record<string, any>;
@@ -25,14 +26,12 @@ function BarChart({
   subtitle,
   data,
   valueKey,
-  color = "#2d91ff",
   format = "number",
 }: {
   title: string;
   subtitle?: string;
   data: Point[];
   valueKey: string;
-  color?: string;
   format?: "number" | "money";
 }) {
   const max = Math.max(1, ...data.map((d) => Number(d[valueKey] ?? 0)));
@@ -41,17 +40,17 @@ function BarChart({
       className="adm-panel"
       style={{
         padding: 16,
-        borderRadius: 16,
-        border: "1px solid rgba(135,185,235,.15)",
-        background: "rgba(10,22,37,.9)",
+        borderRadius: 14,
+        border: "1px solid var(--adm-border)",
+        background: "var(--adm-surface)",
       }}
     >
       <div style={{ marginBottom: 14 }}>
-        <strong style={{ display: "block", fontSize: 15 }}>{title}</strong>
-        {subtitle && <small style={{ color: "#8398ad" }}>{subtitle}</small>}
+        <strong style={{ display: "block", fontSize: 15, color: "var(--adm-text)" }}>{title}</strong>
+        {subtitle && <small style={{ color: "var(--adm-muted)" }}>{subtitle}</small>}
       </div>
       {!data.length ? (
-        <div className="adm-empty-chart" style={{ color: "#8398ad", padding: "28px 0", textAlign: "center" }}>
+        <div className="adm-empty-chart" style={{ color: "var(--adm-muted)", padding: "28px 0", textAlign: "center" }}>
           Pas encore de données sur cette période
         </div>
       ) : (
@@ -76,21 +75,19 @@ function BarChart({
                 style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, minWidth: 0 }}
                 title={`${label}: ${format === "money" ? money(n) : n}`}
               >
-                <div style={{ fontSize: 10, color: "#b6c5d4", fontWeight: 700 }}>
+                <div className="tabular-nums" style={{ fontSize: 10, color: "var(--adm-soft)", fontWeight: 700 }}>
                   {format === "money" ? (n >= 1000 ? `${Math.round(n / 1000)}k` : n) : n}
                 </div>
                 <div
                   className="adm-bar"
                   style={{
                     width: "100%",
-                    maxWidth: 28,
+                    maxWidth: 26,
                     height: h,
-                    borderRadius: "8px 8px 4px 4px",
-                    background: `linear-gradient(180deg, ${color}, ${color}99)`,
-                    boxShadow: `0 8px 18px ${color}33`,
+                    borderRadius: "6px 6px 2px 2px",
                   }}
                 />
-                <div style={{ fontSize: 9, color: "#6e8ba7", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                <div style={{ fontSize: 9, color: "var(--adm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                   {label}
                 </div>
               </div>
@@ -129,7 +126,6 @@ export default function AdminOverviewCharts() {
       if (statsRes.error) throw new Error(statsRes.error.message);
       setStats(statsRes.data || {});
 
-      // Prefer overview timeseries; fallback to analytics
       let points: Point[] = [];
       if (!overviewRes.error && overviewRes.data) {
         points = Array.isArray(overviewRes.data) ? overviewRes.data : overviewRes.data?.items || [];
@@ -137,7 +133,6 @@ export default function AdminOverviewCharts() {
         points = Array.isArray(analyticsRes.data) ? analyticsRes.data : analyticsRes.data?.items || [];
       }
 
-      // Normalize keys
       points = points.map((p) => ({
         date: p.date || p.day || p.bucket || p.ts,
         new_users: Number(p.new_users ?? p.users_created ?? p.signups ?? p.user_count ?? 0),
@@ -169,26 +164,28 @@ export default function AdminOverviewCharts() {
   return (
     <div style={{ display: "grid", gap: 18 }}>
       <div className="adm-heading">
-        <h2 style={{ margin: "0 0 4px" }}>Vue globale des activités Cyenoo</h2>
-        <p style={{ margin: 0, color: "#8398ad" }}>
-          Trafic, comptes créés et transactions — données Supabase en temps réel.
+        <h2 style={{ margin: "0 0 4px" }}>Vue globale Cyenoo</h2>
+        <p style={{ margin: 0, color: "var(--adm-muted)" }}>
+          Trafic, comptes créés et transactions sur les {days} derniers jours.
         </p>
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <span style={{ color: "#8398ad", fontSize: 12, fontWeight: 700 }}>Période</span>
+        <span style={{ color: "var(--adm-muted)", fontSize: 12, fontWeight: 700 }}>Période</span>
         {[7, 14, 30].map((d) => (
           <button
+            type="button"
             key={d}
             className={days === d ? "adm-primary" : "adm-secondary"}
             onClick={() => setDays(d)}
-            style={{ minHeight: 36, padding: "6px 12px" }}
+            style={{ minHeight: 38, padding: "6px 12px" }}
           >
             {d}j
           </button>
         ))}
-        <button className="adm-secondary" onClick={() => void load()} style={{ minHeight: 36 }}>
-          Actualiser
+        <button type="button" className="adm-secondary" onClick={() => void load()} style={{ minHeight: 38 }}>
+          <RefreshCw size={15} strokeWidth={2.2} />
+          <span>Actualiser</span>
         </button>
       </div>
 
@@ -197,7 +194,7 @@ export default function AdminOverviewCharts() {
       <div className="adm-kpis">
         {[
           ["Comptes total", stats.users_count ?? stats.total_users],
-          ["Nouveaux comptes (période)", totals.newUsers],
+          ["Nouveaux comptes", totals.newUsers],
           ["Transactions (période)", totals.txs],
           ["Volume (période)", totals.volume, true],
           ["Wallets", stats.wallets_count],
@@ -209,7 +206,7 @@ export default function AdminOverviewCharts() {
             <div className="adm-kpi-top">
               <span>{label}</span>
             </div>
-            <strong>{isMoney ? money(value) : value ?? "—"}</strong>
+            <strong className="tabular-nums">{isMoney ? money(value) : value ?? "—"}</strong>
           </div>
         ))}
       </div>
@@ -229,21 +226,18 @@ export default function AdminOverviewCharts() {
             subtitle={`Nouveaux utilisateurs — ${days} derniers jours`}
             data={series}
             valueKey="new_users"
-            color="#35d391"
           />
           <BarChart
             title="Transactions"
             subtitle={`Nombre de transactions — ${days} derniers jours`}
             data={series}
             valueKey="transactions"
-            color="#2d91ff"
           />
           <BarChart
             title="Volume (XOF)"
             subtitle={`Volume traité — ${days} derniers jours`}
             data={series}
             valueKey="transaction_volume"
-            color="#f3b53f"
             format="money"
           />
           <BarChart
@@ -251,7 +245,6 @@ export default function AdminOverviewCharts() {
             subtitle={`Activité quotidienne — ${days} derniers jours`}
             data={series}
             valueKey="active_users"
-            color="#7b61ff"
           />
         </div>
       )}

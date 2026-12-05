@@ -2,35 +2,24 @@
 
 import { ChangeEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Bell,
+  Camera,
+  Check,
+  ChevronRight,
+  Fingerprint,
+  LifeBuoy,
+  Lock,
+  LogOut,
+  MessageSquare,
+  Settings,
+  User as UserIcon,
+  X,
+} from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
+import { CardLineArtwork } from "@/components/ui/AmbientArtwork";
+import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { createClient } from "@/lib/supabase/client";
-
-function ProfileIcon() {
-  return (
-    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.2" />
-      <circle cx="12" cy="9" r="2.7" />
-      <path d="M7.2 18c.9-2.6 2.5-3.9 4.8-3.9s3.9 1.3 4.8 3.9" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 12 4 4L19 6" />
-    </svg>
-  );
-}
-
-function withTimeout<T>(promise: PromiseLike<T>, ms = 8000): Promise<T> {
-  return Promise.race([
-    Promise.resolve(promise),
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error("Le chargement du profil prend trop de temps.")), ms)
-    ),
-  ]);
-}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -47,42 +36,24 @@ export default function ProfilePage() {
     const load = async () => {
       try {
         const supabase = createClient();
-        const {
-          data: { user },
-          error: authError,
-        } = await withTimeout(supabase.auth.getUser());
-        if (authError || !user) throw new Error("Session expirée. Reconnectez-vous.");
-
-        const [profileResult, accountResult, securityResult] = await Promise.allSettled([
-          withTimeout(supabase.rpc("get_my_profile")),
-          withTimeout(supabase.rpc("get_my_account")),
-          withTimeout(
-            supabase.from("user_security").select("biometric_enabled").eq("user_id", user.id).maybeSingle()
-          ),
+        const [profileResult, accountResult, securityResult] = await Promise.all([
+          supabase.rpc("get_my_profile"),
+          supabase.rpc("get_my_account"),
+          supabase.rpc("get_my_security"),
         ]);
 
         if (!mounted) return;
-
-        if (profileResult.status === "fulfilled" && !profileResult.value.error) {
-          setProfile(profileResult.value.data);
-        } else {
-          setError("Impossible de charger les informations du profil.");
-        }
-
-        if (accountResult.status === "fulfilled" && !accountResult.value.error) {
-          setAccount(accountResult.value.data);
-        }
-
-        if (securityResult.status === "fulfilled" && !securityResult.value.error) {
-          setSecurity(securityResult.value.data);
-        }
+        if (!profileResult.error) setProfile(profileResult.data);
+        if (!accountResult.error) setAccount(accountResult.data);
+        if (!securityResult.error) setSecurity(securityResult.data);
       } catch (err) {
-        if (mounted) setError(err instanceof Error ? err.message : "Impossible de charger le profil Cyenoo.");
+        if (mounted)
+          setError(err instanceof Error ? err.message : "Impossible de charger le profil Cyenoo.");
       } finally {
         if (mounted) setLoading(false);
       }
     };
-    load();
+    void load();
     return () => {
       mounted = false;
     };
@@ -106,25 +77,25 @@ export default function ProfilePage() {
       const supabase = createClient();
       const {
         data: { user },
-      } = await withTimeout(supabase.auth.getUser());
+      } = await supabase.auth.getUser();
       if (!user) throw new Error("Session expirée.");
       const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
       const path = `${user.id}/avatar.${ext}`;
-      const { error: uploadError } = await withTimeout(
-        supabase.storage.from("avatars").upload(path, file, {
-          upsert: true,
-          contentType: file.type,
-          cacheControl: "3600",
-        })
-      );
+      const { error: uploadError } = await supabase.storage.from("avatars").upload(path, file, {
+        upsert: true,
+        contentType: file.type,
+        cacheControl: "3600",
+      });
       if (uploadError) throw uploadError;
       const { data: publicData } = supabase.storage.from("avatars").getPublicUrl(path);
-      const avatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
-      const { error: updateError } = await withTimeout(
-        supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", user.id)
-      );
+      const rawUrl = publicData.publicUrl || "";
+      const avatarUrl = rawUrl.startsWith("data:") ? rawUrl : `${rawUrl}?v=${Date.now()}`;
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: avatarUrl })
+        .eq("id", user.id);
       if (updateError) throw updateError;
-      const { data: updatedProfile } = await withTimeout(supabase.rpc("get_my_profile"));
+      const { data: updatedProfile } = await supabase.rpc("get_my_profile");
       setProfile(Array.isArray(updatedProfile) ? updatedProfile[0] : updatedProfile);
       window.dispatchEvent(new CustomEvent("cyenoo-avatar-updated", { detail: { url: avatarUrl } }));
       window.dispatchEvent(new CustomEvent("safepay-avatar-updated", { detail: { url: avatarUrl } }));
@@ -135,65 +106,30 @@ export default function ProfilePage() {
     }
   }
 
-  async function enableBiometric() {
+  async function logout() {
     setError("");
     setBiometricBusy(true);
     try {
       const supabase = createClient();
       const auth = supabase.auth as any;
-      if (typeof auth.registerPasskey !== "function") {
-        throw new Error("Les Passkeys ne sont pas disponibles dans cette version de Cyenoo.");
+      if (security?.biometric_enabled && typeof auth.signInWithPasskey === "function") {
+        const { error: passkeyError } = await auth.signInWithPasskey();
+        if (passkeyError) throw passkeyError;
       }
-      const { error: passkeyError } = await auth.registerPasskey();
-      if (passkeyError) throw passkeyError;
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Session expirée.");
-      const { error: securityError } = await supabase
-        .from("user_security")
-        .upsert({ user_id: user.id, biometric_enabled: true }, { onConflict: "user_id" });
-      if (securityError) throw securityError;
-      setSecurity((s: any) => ({ ...(s || {}), biometric_enabled: true }));
-      setError("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "La vérification biométrique a échoué ou a été annulée.");
-    } finally {
-      setBiometricBusy(false);
-    }
-  }
-
-  async function requireBiometric() {
-    const supabase = createClient();
-    const auth = supabase.auth as any;
-    if (typeof auth.signInWithPasskey !== "function") {
-      throw new Error("Les Passkeys ne sont pas disponibles.");
-    }
-    const { error: passkeyError } = await auth.signInWithPasskey();
-    if (passkeyError) throw passkeyError;
-    try {
-      sessionStorage.setItem("cyenoo-biometric-unlocked", "1");
-      sessionStorage.setItem("safepay-biometric-unlocked", "1");
-    } catch {}
-  }
-
-  async function logout() {
-    setError("");
-    setBiometricBusy(true);
-    try {
-      if (security?.biometric_enabled) await requireBiometric();
-      const supabase = createClient();
       try {
         sessionStorage.removeItem("cyenoo-profile-complete");
         sessionStorage.removeItem("safepay-profile-complete");
         sessionStorage.removeItem("cyenoo-biometric-unlocked");
         sessionStorage.removeItem("safepay-biometric-unlocked");
+        sessionStorage.removeItem("cyenoo-fast-auth-ok");
         localStorage.removeItem("cyenoo-profile-complete");
       } catch {}
       await supabase.auth.signOut();
       router.replace("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Vérification biométrique requise avant la déconnexion.");
+      setError(
+        err instanceof Error ? err.message : "Vérification biométrique requise avant la déconnexion."
+      );
     } finally {
       setBiometricBusy(false);
     }
@@ -202,36 +138,48 @@ export default function ProfilePage() {
   const normalizedProfile = Array.isArray(profile) ? profile[0] : profile;
   const fullName = normalizedProfile?.full_name || account?.name || "Utilisateur Cyenoo";
   const phone = normalizedProfile?.phone || account?.phone || "Non renseigné";
-  const country = normalizedProfile?.country || account?.country || "Non renseigné";
-  const role =
-    normalizedProfile?.role === "seller"
-      ? "Vendeur"
-      : normalizedProfile?.role === "admin"
-        ? "Administrateur"
-        : "Client";
+  const country = normalizedProfile?.country || account?.country || "TG";
   const avatarUrl = normalizedProfile?.avatar_url || "";
+  const createdLabel = normalizedProfile?.created_at
+    ? new Intl.DateTimeFormat("fr-FR", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      }).format(new Date(normalizedProfile.created_at))
+    : `${phone} · ${country}`;
 
   return (
     <AppShell>
-      <section className="sp-page">
-        <div className="sp-page-head">
-          <div>
-            <p className="sp-eyebrow">Compte</p>
-            <h1 className="sp-title">Profil</h1>
-          </div>
+      <section className="cy-profile-page">
+        <div className="cy-profile-hero">
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt="" className="cy-profile-hero-photo" />
+          ) : null}
+          <div className="cy-profile-hero-tint" />
+          <CardLineArtwork />
+          <button
+            type="button"
+            className="cy-profile-close"
+            onClick={() => router.push("/dashboard")}
+            aria-label="Fermer le profil"
+          >
+            <X size={20} strokeWidth={2.4} />
+          </button>
         </div>
 
         {loading ? (
-          <div className="sp-page-loading">
-            <span className="sp-loader" />
-            Chargement du profil…
+          <div className="sp-page-loading" style={{ minHeight: 280 }}>
+            <CyenooLoader size={54} />
           </div>
         ) : (
           <>
-            <section className="sp-section-card sp-profile-card">
-              <label className="sp-avatar-upload" title="Changer la photo de profil">
-                <div className="sp-avatar-frame">
+            <div className="cy-profile-identity">
+              <label className="cy-profile-avatar-btn" title="Changer la photo de profil">
+                <div className="cy-profile-avatar">
                   {avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={avatarUrl}
                       alt="Photo de profil"
@@ -242,110 +190,160 @@ export default function ProfilePage() {
                       }
                     />
                   ) : (
-                    <ProfileIcon />
+                    <UserIcon size={40} strokeWidth={1.7} />
                   )}
                 </div>
+                <span className="cy-profile-verified-dot" aria-label="Compte vérifié">
+                  <Check size={14} strokeWidth={3} />
+                </span>
                 <input type="file" accept="image/*" onChange={uploadAvatar} disabled={uploading} />
-                <span>{uploading ? "Envoi…" : "Modifier la photo"}</span>
               </label>
-              <h2>{fullName}</h2>
-              <p className="sp-muted">{role}</p>
-            </section>
 
-            <section className="sp-section-card">
-              <div className="sp-section-head">
-                <h2>Informations personnelles</h2>
-              </div>
-              <div className="sp-detail-grid">
-                <div>
-                  <span>Téléphone</span>
-                  <strong>{phone}</strong>
-                </div>
-                <div>
-                  <span>Pays</span>
-                  <strong>{country}</strong>
-                </div>
-                <div>
-                  <span>Rôle</span>
-                  <strong>{role}</strong>
-                </div>
-              </div>
-            </section>
+              <h1>{fullName}</h1>
+              <p>{createdLabel}</p>
 
-            <section className="sp-section-card">
-              <div className="sp-section-head">
-                <h2>Vérification</h2>
-              </div>
-              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <span style={{ fontSize: 12 }}>Téléphone</span>
-                  {normalizedProfile?.phone_verified ? (
-                    <span className="sp-success-note">
-                      <CheckIcon /> Vérifié
-                    </span>
-                  ) : (
-                    <span className="sp-muted">Non vérifié</span>
-                  )}
-                </div>
-              </div>
-            </section>
+              <label className="cy-profile-photo-hint" style={{ cursor: "pointer" }}>
+                <Camera size={13} strokeWidth={2.2} />
+                <span>{uploading ? "Mise à jour…" : "Modifier la photo"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={uploadAvatar}
+                  disabled={uploading}
+                  style={{ display: "none" }}
+                />
+              </label>
+            </div>
 
-            <section className="sp-section-card">
-              <div className="sp-section-head">
-                <h2>Sécurité</h2>
-              </div>
-              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <span style={{ fontSize: 12 }}>PIN</span>
-                  <span className="sp-success-note">Protégé</span>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <span style={{ fontSize: 12 }}>Biométrie</span>
-                  <span className="sp-muted">{security?.biometric_enabled ? "Activée" : "Désactivée"}</span>
-                </div>
-              </div>
-              {security?.biometric_enabled ? (
-                <p className="sp-muted" style={{ marginTop: 12 }}>
-                  La biométrie protège l'accès à Cyenoo et la déconnexion.
+            <div className="cy-menu-list" role="navigation" aria-label="Menu profil">
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/security")}
+              >
+                <span className="cy-menu-row-icon">
+                  <Fingerprint size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Sécurité &amp; Biométrie</strong>
+                  <small>
+                    {security?.biometric_enabled
+                      ? "Biométrie et PIN 6 chiffres actifs"
+                      : "Configurer la biométrie obligatoire"}
+                  </small>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/notifications")}
+              >
+                <span className="cy-menu-row-icon">
+                  <Bell size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Notifications</strong>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/support")}
+              >
+                <span className="cy-menu-row-icon">
+                  <LifeBuoy size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Support &amp; Aide</strong>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/feedback")}
+              >
+                <span className="cy-menu-row-icon">
+                  <MessageSquare size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Donner mon avis</strong>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/settings")}
+                style={{ borderBottom: 0 }}
+              >
+                <span className="cy-menu-row-icon">
+                  <Settings size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Paramètres</strong>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+            </div>
+
+            <div className="cy-profile-isolated-actions">
+              <button
+                type="button"
+                className="cy-isolated-item"
+                onClick={() => window.dispatchEvent(new Event("cyenoo-lock-app"))}
+              >
+                <span className="cy-menu-row-icon">
+                  <Lock size={20} strokeWidth={2} />
+                </span>
+                <span>Verrouiller l&apos;application</span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cy-isolated-item danger"
+                onClick={() => void logout()}
+                disabled={biometricBusy}
+              >
+                <span className="cy-menu-row-icon rose">
+                  <LogOut size={20} strokeWidth={2} />
+                </span>
+                <span>{biometricBusy ? "Vérification…" : "Se déconnecter"}</span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+            </div>
+
+            {error && (
+              <div style={{ padding: "0 18px" }}>
+                <p className="sp-form-error" role="alert">
+                  {error}
                 </p>
-              ) : (
-                <button
-                  className="sp-secondary-button"
-                  style={{ marginTop: 12 }}
-                  onClick={enableBiometric}
-                  disabled={biometricBusy}
-                >
-                  {biometricBusy ? "Vérification…" : "Activer la biométrie"}
-                </button>
-              )}
-            </section>
-
-            <section className="sp-section-card">
-              <div className="sp-action-stack">
-                <button className="sp-secondary-button" onClick={() => router.push("/notifications")}>
-                  Notifications
-                </button>
-                <button className="sp-secondary-button" onClick={() => router.push("/support")}>
-                  Support
-                </button>
-                <button className="sp-secondary-button" onClick={() => router.push("/feedback")}>
-                  Donner mon avis
-                </button>
-                <button className="sp-secondary-button" onClick={() => router.push("/settings")}>
-                  Paramètres
-                </button>
-                <button className="safepay-primary sp-submit" onClick={logout} disabled={biometricBusy}>
-                  {biometricBusy ? "Vérification…" : "Se déconnecter"}
-                </button>
               </div>
-            </section>
-          </>
-        )}
+            )}
 
-        {error && (
-          <p className="sp-error" role="alert">
-            {error}
-          </p>
+            <p className="cy-profile-version">Version Cyenoo 2.0</p>
+          </>
         )}
       </section>
     </AppShell>

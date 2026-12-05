@@ -104,7 +104,8 @@ export default function FinanceCommission() {
     );
   }
 
-  const payerLabel = feePayer === "split" ? "50 / 50" : feePayer === "seller" ? "Vendeur" : "Acheteur";
+  const payerLabel =
+    feePayer === "split" ? "50 / 50" : feePayer === "seller" ? "Destinataire" : "Expéditeur";
 
   return (
     <section className="adm-settings">
@@ -112,36 +113,102 @@ export default function FinanceCommission() {
         <div>
           <span>FINANCE</span>
           <h2>Commissions Cyenoo</h2>
-          <p>
-            Source unique : <b>safepay_fee_settings</b>. Les transactions utilisent le moteur backend et un snapshot financier immuable.
-          </p>
         </div>
-        <div className="adm-lock">Backend source of truth</div>
       </div>
 
       {error && <div className="adm-error">{error}</div>}
       {message && <div className="adm-toast">{message}</div>}
 
       <div className="adm-settings-grid">
-        <div className="adm-setting"><div><span>Version active</span><p>{setting?.version ?? "—"}</p></div></div>
-        <div className="adm-setting"><div><span>Devise</span><p>{setting?.currency || "XOF"}</p></div></div>
-        <div className="adm-setting"><div><span>Payeur actuel</span><p>{payerLabel}</p></div></div>
+        <div className="adm-setting">
+          <span>Version active</span>
+          <p className="tabular-nums">{setting?.version ?? "—"}</p>
+        </div>
+        <div className="adm-setting">
+          <span>Devise</span>
+          <p>{setting?.currency || "XOF"}</p>
+        </div>
+        <div className="adm-setting">
+          <span>Frais payés par</span>
+          <p>{payerLabel}</p>
+        </div>
       </div>
 
-      <div className="adm-panel" style={{ marginTop: 16 }}>
-        <div className="adm-panel-head">
-          <div><span>CONFIGURATION</span><h3>Modifier les règles de commission</h3></div>
+      <div className="adm-panel" style={{ marginTop: 16, padding: 18 }}>
+        <div className="adm-panel-head" style={{ padding: "0 0 14px" }}>
+          <div>
+            <span>CONFIGURATION</span>
+            <h3>Modifier les règles de commission</h3>
+          </div>
         </div>
         <div className="adm-settings-grid">
-          <label className="adm-setting"><span>Commission (%)</span><input type="number" min="0" max="100" step="0.01" value={commissionPercent} onChange={(e) => setCommissionPercent(Number(e.target.value))} /></label>
-          <label className="adm-setting"><span>Frais fixe (XOF)</span><input type="number" min="0" step="1" value={commissionFixed} onChange={(e) => setCommissionFixed(Number(e.target.value))} /></label>
-          <label className="adm-setting"><span>Qui paie ?</span><select value={feePayer} onChange={(e) => setFeePayer(e.target.value)}><option value="buyer">Acheteur</option><option value="seller">Vendeur</option><option value="split">50 / 50</option></select></label>
-          <label className="adm-setting"><span>Frais minimum (XOF)</span><input type="number" min="0" step="1" value={minimumFee} onChange={(e) => setMinimumFee(Number(e.target.value))} /></label>
-          <label className="adm-setting"><span>Frais maximum (XOF)</span><input type="number" min="0" step="1" value={maximumFee} placeholder="Aucun" onChange={(e) => setMaximumFee(e.target.value)} /></label>
-          <label className="adm-setting"><span>Motif de modification</span><input value={reason} placeholder="Ex. Ajustement tarifaire" onChange={(e) => setReason(e.target.value)} /></label>
+          <label className="adm-setting">
+            <span>Commission (%)</span>
+            <input
+              className="tabular-nums"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={commissionPercent}
+              onChange={(e) => setCommissionPercent(Number(e.target.value))}
+            />
+          </label>
+          <label className="adm-setting">
+            <span>Frais fixe (XOF)</span>
+            <input
+              className="tabular-nums"
+              type="number"
+              min="0"
+              step="1"
+              value={commissionFixed}
+              onChange={(e) => setCommissionFixed(Number(e.target.value))}
+            />
+          </label>
+          <label className="adm-setting">
+            <span>Qui paie les frais ?</span>
+            <select value={feePayer} onChange={(e) => setFeePayer(e.target.value)}>
+              <option value="buyer">Expéditeur</option>
+              <option value="seller">Destinataire</option>
+              <option value="split">50 / 50</option>
+            </select>
+          </label>
+          <label className="adm-setting">
+            <span>Frais minimum (XOF)</span>
+            <input
+              className="tabular-nums"
+              type="number"
+              min="0"
+              step="1"
+              value={minimumFee}
+              onChange={(e) => setMinimumFee(Number(e.target.value))}
+            />
+          </label>
+          <label className="adm-setting">
+            <span>Frais maximum (XOF)</span>
+            <input
+              className="tabular-nums"
+              type="number"
+              min="0"
+              step="1"
+              value={maximumFee}
+              placeholder="Aucun"
+              onChange={(e) => setMaximumFee(e.target.value)}
+            />
+          </label>
+          <label className="adm-setting">
+            <span>Motif de modification</span>
+            <input
+              value={reason}
+              placeholder="Ex. Ajustement tarifaire"
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
-          <button onClick={() => void save()} disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer la nouvelle configuration"}</button>
+          <button type="button" className="adm-primary" onClick={() => void save()} disabled={saving}>
+            {saving ? "Enregistrement…" : "Enregistrer la configuration"}
+          </button>
         </div>
       </div>
     </section>

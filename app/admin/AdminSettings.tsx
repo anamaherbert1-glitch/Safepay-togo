@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Bell, Globe, Palette, ShieldCheck, Sliders, User } from "lucide-react";
 
 type Theme = "light" | "dark" | "system";
 type Category = "account" | "appearance" | "locale" | "notifications" | "platform" | "security";
 
-const categories: { id: Category; label: string; description: string }[] = [
-  { id: "account", label: "Compte administrateur", description: "Profil, accès et sessions" },
-  { id: "appearance", label: "Apparence", description: "Thème et confort d'utilisation" },
-  { id: "locale", label: "Langue & région", description: "Langue, devise et formats" },
-  { id: "notifications", label: "Notifications", description: "Préférences des alertes admin" },
-  { id: "platform", label: "Plateforme", description: "Maintenance et fonctionnement" },
-  { id: "security", label: "Sécurité", description: "Sessions et contrôles d'accès" },
+const categories: {
+  id: Category;
+  label: string;
+  description: string;
+  Icon: typeof User;
+}[] = [
+  { id: "account", label: "Compte", description: "Profil et accès", Icon: User },
+  { id: "appearance", label: "Apparence", description: "Thème et densité", Icon: Palette },
+  { id: "locale", label: "Langue & région", description: "Langue, devise et fuseau", Icon: Globe },
+  { id: "notifications", label: "Notifications", description: "Alertes admin", Icon: Bell },
+  { id: "platform", label: "Plateforme", description: "Fonctionnement", Icon: Sliders },
+  { id: "security", label: "Sécurité", description: "Contrôles d'accès", Icon: ShieldCheck },
 ];
 
 const preferenceKey = "safepay-admin-preferences";
@@ -25,7 +31,13 @@ export default function AdminSettings() {
   const [timezone, setTimezone] = useState("Africa/Lome");
   const [density, setDensity] = useState("comfortable");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [notifications, setNotifications] = useState({ transactions: true, disputes: true, withdrawals: true, support: true, security: true });
+  const [notifications, setNotifications] = useState({
+    transactions: true,
+    disputes: true,
+    withdrawals: true,
+    support: true,
+    security: true,
+  });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -41,11 +53,22 @@ export default function AdminSettings() {
       if (p.density) setDensity(p.density);
       if (typeof p.sidebarCollapsed === "boolean") setSidebarCollapsed(p.sidebarCollapsed);
       if (p.notifications) setNotifications((x) => ({ ...x, ...p.notifications }));
-    } catch { /* Ignore malformed local preferences. */ }
+    } catch {
+      /* Ignore malformed local preferences. */
+    }
   }, []);
 
   function save() {
-    const prefs = { theme, language, currency, dateFormat, timezone, density, sidebarCollapsed, notifications };
+    const prefs = {
+      theme,
+      language,
+      currency,
+      dateFormat,
+      timezone,
+      density,
+      sidebarCollapsed,
+      notifications,
+    };
     localStorage.setItem(preferenceKey, JSON.stringify(prefs));
     localStorage.setItem("safepay-admin-currency", currency);
     window.dispatchEvent(new CustomEvent("safepay-admin-preferences-changed", { detail: prefs }));
@@ -54,39 +77,258 @@ export default function AdminSettings() {
   }
 
   const row = (key: keyof typeof notifications, label: string) => (
-    <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-      <span><strong className="block text-sm text-slate-900 dark:text-white">{label}</strong><span className="text-xs text-slate-500">Recevoir cette alerte dans le Dashboard.</span></span>
-      <input aria-label={label} type="checkbox" checked={notifications[key]} onChange={(e) => setNotifications((x) => ({ ...x, [key]: e.target.checked }))} />
+    <label
+      key={key}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 16,
+        padding: 14,
+        borderRadius: 12,
+        border: "1px solid var(--adm-border)",
+        background: "var(--adm-bg)",
+      }}
+    >
+      <span>
+        <strong style={{ display: "block", fontSize: 13 }}>{label}</strong>
+        <small style={{ color: "var(--adm-muted)" }}>Recevoir cette alerte.</small>
+      </span>
+      <input
+        aria-label={label}
+        type="checkbox"
+        checked={notifications[key]}
+        onChange={(e) => setNotifications((x) => ({ ...x, [key]: e.target.checked }))}
+      />
     </label>
   );
 
+  const selectStyle: React.CSSProperties = {
+    width: "100%",
+    marginTop: 6,
+    minHeight: 42,
+    borderRadius: 10,
+    background: "var(--adm-bg)",
+    border: "1px solid var(--adm-border)",
+    color: "var(--adm-text)",
+    padding: "0 12px",
+  };
+
   return (
-    <section className="space-y-5">
+    <section style={{ display: "grid", gap: 18 }}>
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Configuration</p>
-        <h2 className="mt-1 text-2xl font-semibold text-slate-950 dark:text-white">Paramètres</h2>
-        <p className="mt-1 text-sm text-slate-500">Centre de configuration réservé à l'administration Cyenoo.</p>
+        <span className="adm-eyebrow">CONFIGURATION</span>
+        <h2 style={{ margin: "6px 0" }}>Paramètres Cyenoo</h2>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[250px_1fr]">
-        <nav aria-label="Catégories des paramètres" className="space-y-1 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-950">
-          {categories.map((item) => (
-            <button key={item.id} type="button" onClick={() => setCategory(item.id)} className={`w-full rounded-xl px-4 py-3 text-left transition ${category === item.id ? "bg-slate-100 dark:bg-slate-900" : "hover:bg-slate-50 dark:hover:bg-slate-900/60"}`}>
-              <span className="block text-sm font-medium text-slate-900 dark:text-white">{item.label}</span>
-              <span className="mt-0.5 block text-xs text-slate-500">{item.description}</span>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: 18,
+          alignItems: "start",
+        }}
+      >
+        <nav
+          aria-label="Catégories des paramètres"
+          style={{
+            display: "grid",
+            gap: 6,
+            padding: 8,
+            borderRadius: 14,
+            border: "1px solid var(--adm-border)",
+            background: "var(--adm-bg)",
+          }}
+        >
+          {categories.map(({ id, label, description, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setCategory(id)}
+              style={{
+                width: "100%",
+                padding: "11px 12px",
+                borderRadius: 10,
+                border:
+                  category === id
+                    ? "1.75px solid var(--adm-text)"
+                    : "1px solid transparent",
+                background: "transparent",
+                color: category === id ? "var(--adm-text)" : "var(--adm-muted)",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                textAlign: "left",
+              }}
+            >
+              <Icon size={20} strokeWidth={2.2} />
+              <span>
+                <strong style={{ display: "block", fontSize: 13 }}>{label}</strong>
+                <small style={{ color: "var(--adm-muted)", fontSize: 11 }}>{description}</small>
+              </span>
             </button>
           ))}
         </nav>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
-          {category === "account" && <div className="space-y-4"><h3 className="text-lg font-semibold">Compte administrateur</h3><p className="text-sm text-slate-500">Les informations d'identité et les changements de mot de passe doivent utiliser Supabase Auth. Aucun secret n'est stocké ici.</p><div className="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800">Gestion du profil, mot de passe, PIN et sessions à connecter aux mécanismes d'authentification existants.</div></div>}
-          {category === "appearance" && <div className="space-y-5"><h3 className="text-lg font-semibold">Apparence</h3><label className="block text-sm font-medium">Thème<select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950"><option value="light">Clair</option><option value="dark">Sombre</option><option value="system">Système</option></select></label><label className="block text-sm font-medium">Densité<select value={density} onChange={(e) => setDensity(e.target.value)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950"><option value="comfortable">Confortable</option><option value="compact">Compacte</option></select></label><label className="flex items-center justify-between rounded-xl border p-4"><span className="text-sm font-medium">Sidebar réduite</span><input type="checkbox" checked={sidebarCollapsed} onChange={(e) => setSidebarCollapsed(e.target.checked)} /></label></div>}
-          {category === "locale" && <div className="space-y-5"><h3 className="text-lg font-semibold">Langue & région</h3><label className="block text-sm font-medium">Langue<select value={language} onChange={(e) => setLanguage(e.target.value)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950"><option value="fr">Français</option><option value="en">English</option></select></label><label className="block text-sm font-medium">Devise d'affichage<select value={currency} onChange={(e) => setCurrency(e.target.value)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950"><option value="XOF">XOF — Franc CFA</option><option value="EUR">EUR — Euro</option><option value="USD">USD — Dollar</option></select></label><label className="block text-sm font-medium">Format des dates<select value={dateFormat} onChange={(e) => setDateFormat(e.target.value)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950"><option value="fr-FR">Français</option><option value="en-US">English</option></select></label><label className="block text-sm font-medium">Fuseau horaire<input value={timezone} onChange={(e) => setTimezone(e.target.value)} className="mt-2 w-full rounded-xl border p-3 dark:bg-slate-950" /></label><p className="text-xs text-slate-500">La devise choisie est synchronisée avec l'affichage financier du Dashboard. Elle ne modifie jamais la devise réelle d'une transaction.</p></div>}
-          {category === "notifications" && <div className="space-y-3"><h3 className="mb-4 text-lg font-semibold">Notifications administrateur</h3>{row("transactions", "Transactions")}{row("disputes", "Litiges")}{row("withdrawals", "Retraits")}{row("support", "Support")}{row("security", "Sécurité")}</div>}
-          {category === "platform" && <div className="space-y-4"><h3 className="text-lg font-semibold">Plateforme</h3><p className="text-sm text-slate-500">Les contrôles de maintenance et paramètres opérationnels doivent réutiliser les réglages backend existants. Aucun deuxième système de maintenance ou de paramètres financiers ne doit être créé ici.</p><div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Les commissions restent exclusivement dans Finance & Commissions.</div></div>}
-          {category === "security" && <div className="space-y-4"><h3 className="text-lg font-semibold">Sécurité</h3><div className="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800">Sessions, authentification renforcée, alertes et actions sensibles doivent rester protégées côté backend/Supabase.</div></div>}
+        <div
+          style={{
+            padding: 20,
+            borderRadius: 14,
+            border: "1px solid var(--adm-border)",
+            background: "var(--adm-surface)",
+            display: "grid",
+            gap: 14,
+          }}
+        >
+          {category === "account" && (
+            <>
+              <h3 style={{ margin: 0 }}>Compte administrateur</h3>
+              <p style={{ color: "var(--adm-muted)", fontSize: 13, margin: 0 }}>
+                Les accès et sessions sont vérifiés par le système Cyenoo.
+              </p>
+            </>
+          )}
 
-          <div className="mt-6 flex items-center justify-end gap-3 border-t pt-5"><span aria-live="polite" className="text-sm text-emerald-600">{saved ? "Préférences enregistrées" : ""}</span><button type="button" onClick={save} className="rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm">Enregistrer</button></div>
+          {category === "appearance" && (
+            <>
+              <h3 style={{ margin: 0 }}>Apparence</h3>
+              <label style={{ fontSize: 13 }}>
+                Thème
+                <select
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as Theme)}
+                  style={selectStyle}
+                >
+                  <option value="light">Clair</option>
+                  <option value="dark">Sombre</option>
+                  <option value="system">Système</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Densité
+                <select
+                  value={density}
+                  onChange={(e) => setDensity(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="comfortable">Confortable</option>
+                  <option value="compact">Compacte</option>
+                </select>
+              </label>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: 12,
+                  borderRadius: 10,
+                  border: "1px solid var(--adm-border)",
+                }}
+              >
+                <span style={{ fontSize: 13 }}>Sidebar réduite</span>
+                <input
+                  type="checkbox"
+                  checked={sidebarCollapsed}
+                  onChange={(e) => setSidebarCollapsed(e.target.checked)}
+                />
+              </label>
+            </>
+          )}
+
+          {category === "locale" && (
+            <>
+              <h3 style={{ margin: 0 }}>Langue &amp; région</h3>
+              <label style={{ fontSize: 13 }}>
+                Langue
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Devise d&apos;affichage
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="XOF">XOF — Franc CFA</option>
+                  <option value="EUR">EUR — Euro</option>
+                  <option value="USD">USD — Dollar</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Format des dates
+                <select
+                  value={dateFormat}
+                  onChange={(e) => setDateFormat(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="fr-FR">Français</option>
+                  <option value="en-US">English</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Fuseau horaire
+                <input
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  style={selectStyle}
+                />
+              </label>
+            </>
+          )}
+
+          {category === "notifications" && (
+            <>
+              <h3 style={{ margin: 0 }}>Notifications administrateur</h3>
+              {row("transactions", "Transactions")}
+              {row("disputes", "Litiges")}
+              {row("withdrawals", "Retraits")}
+              {row("support", "Support")}
+              {row("security", "Sécurité")}
+            </>
+          )}
+
+          {category === "platform" && (
+            <>
+              <h3 style={{ margin: 0 }}>Plateforme</h3>
+              <p style={{ color: "var(--adm-muted)", fontSize: 13, margin: 0 }}>
+                Les commissions se règlent directement dans l&apos;onglet Commissions.
+              </p>
+            </>
+          )}
+
+          {category === "security" && (
+            <>
+              <h3 style={{ margin: 0 }}>Sécurité</h3>
+              <p style={{ color: "var(--adm-muted)", fontSize: 13, margin: 0 }}>
+                Les opérations sensibles restent protégées par contrôle d&apos;accès administrateur.
+              </p>
+            </>
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              gap: 12,
+              paddingTop: 14,
+              borderTop: "1px solid var(--adm-border)",
+            }}
+          >
+            <span aria-live="polite" style={{ fontSize: 13, color: "var(--adm-text)" }}>
+              {saved ? "Préférences enregistrées" : ""}
+            </span>
+            <button type="button" onClick={save} className="adm-primary">
+              Enregistrer
+            </button>
+          </div>
         </div>
       </div>
     </section>

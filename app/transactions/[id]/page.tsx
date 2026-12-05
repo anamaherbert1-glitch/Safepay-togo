@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { AlertTriangle, CheckCircle2, ShieldCheck, X } from "lucide-react";
+import { AppShell } from "@/components/navigation/AppShell";
+import { CardLineArtwork } from "@/components/ui/AmbientArtwork";
 import { createClient } from "@/lib/supabase/client";
 
 type Transaction = {
@@ -22,84 +25,38 @@ type Transaction = {
   buyer_total: number | string | null;
   escrow_amount: number | string | null;
   seller_net: number | string | null;
-  provider_code: string | null;
-  payment_method: string | null;
   payment_source?: string | null;
   recipient_operator?: string | null;
-  buyer_operator?: string | null;
-  funding_status?: string | null;
   corridor_country?: string | null;
-};
-
-type History = {
-  id: string;
-  from_status: string | null;
-  to_status: string;
-  reason: string | null;
-  created_at: string;
-};
-
-type Snapshot = {
-  gross_amount: number | string;
-  provider_collection_fee: number | string;
-  safepay_fee: number | string;
-  payout_fee: number | string;
-  total_customer_fee: number | string;
-  buyer_total: number | string;
-  escrow_amount: number | string;
-  seller_gross: number | string;
-  seller_net: number | string;
-  fee_payer: string;
-  provider_code: string | null;
-  payment_method: string | null;
-  currency: string;
 };
 
 const labels: Record<string, string> = {
   pending: "En attente",
   funded: "Fonds sécurisés",
-  delivered: "Livrée",
+  delivered: "Confirmée",
   completed: "Terminée",
   disputed: "Litige",
   cancelled: "Annulée",
 };
 
-const money = (v: number | string, currency: string) =>
-  new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: (currency || "XOF").trim(),
-    maximumFractionDigits: 0,
-  }).format(Number(v));
+const money = (v: number | string) => `${Math.round(Number(v || 0)).toLocaleString("fr-FR")} FCFA`;
 
 export default function TransactionDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [tx, setTx] = useState<Transaction | null>(null);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [history, setHistory] = useState<History[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [isBuyer, setIsBuyer] = useState(false);
-  const [isSeller, setIsSeller] = useState(false);
   const [reason, setReason] = useState("");
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     const s = createClient();
-    const { data: { user } } = await s.auth.getUser();
-    if (!user) {
-      setError("Session expirée. Reconnectez-vous.");
-      return;
-    }
-    setUserId(user.id);
-
     const { data, error: e } = await s
       .from("transactions")
       .select(
-        "id,account_id,seller_id,seller_phone,seller_country,description,amount,commission,currency,status,delivery_delay,conditions,created_at,updated_at,buyer_total,escrow_amount,seller_net,provider_code,payment_method,payment_source,recipient_operator,buyer_operator,funding_status,corridor_country"
+        "id,account_id,seller_id,seller_phone,seller_country,description,amount,commission,currency,status,delivery_delay,conditions,created_at,updated_at,buyer_total,escrow_amount,seller_net,payment_source,recipient_operator,corridor_country"
       )
       .eq("id", params.id)
       .maybeSingle();
@@ -108,47 +65,23 @@ export default function TransactionDetailPage() {
       setError(e?.message || "Transaction introuvable.");
       return;
     }
-
-    const row = data as Transaction;
-    setTx(row);
-
-    const { data: acc } = await s.from("accounts").select("user_id").eq("id", row.account_id).maybeSingle();
-    setIsBuyer(acc?.user_id === user.id);
-    setIsSeller(row.seller_id === user.id);
-
-    const { data: snap } = await s
-      .from("transaction_fee_snapshots")
-      .select(
-        "gross_amount,provider_collection_fee,safepay_fee,payout_fee,total_customer_fee,buyer_total,escrow_amount,seller_gross,seller_net,fee_payer,provider_code,payment_method,currency"
-      )
-      .eq("transaction_id", params.id)
-      .order("configuration_version", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (snap) setSnapshot(snap as Snapshot);
-
-    const { data: hist } = await s
-      .from("transaction_status_history")
-      .select("id,from_status,to_status,reason,created_at")
-      .eq("transaction_id", params.id)
-      .order("created_at", { ascending: true });
-    setHistory((hist as History[]) || []);
-  }
+    setTx(data as Transaction);
+  }, [params.id]);
 
   useEffect(() => {
-    load();
+    void load();
     const fundErr = searchParams.get("error");
     if (fundErr) setError(decodeURIComponent(fundErr));
     const fund = searchParams.get("fund");
     if (fund === "direct") {
-      setInfo(
-        "Paiement Mobile Money en cours. Dès confirmation du prestataire, les fonds seront bloqués automatiquement."
-      );
+      setInfo("Paiement en cours de confirmation.");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id]);
+  }, [load, searchParams]);
 
   async function transition(to: string, reasonText: string) {
+    if (!tx) return;
+    const prev = tx.status;
+    setTx({ ...tx, status: to });
     setBusy(true);
     setError("");
     try {
@@ -157,8 +90,12 @@ export default function TransactionDetailPage() {
         body: { transaction_id: params.id, action: to, reason: reasonText },
       });
       if (e) throw e;
-      await load();
+      if (to === "completed") {
+        setInfo("Commande libérée avec succès.");
+      }
+      void load();
     } catch (err) {
+      setTx({ ...tx, status: prev });
       setError(err instanceof Error ? err.message : "Action impossible.");
     } finally {
       setBusy(false);
@@ -166,6 +103,9 @@ export default function TransactionDetailPage() {
   }
 
   async function fundFromWallet() {
+    if (!tx) return;
+    const prev = tx.status;
+    setTx({ ...tx, status: "funded" });
     setBusy(true);
     setError("");
     try {
@@ -174,9 +114,10 @@ export default function TransactionDetailPage() {
         p_transaction_id: params.id,
       });
       if (e) throw e;
-      setInfo("Fonds sécurisés depuis votre wallet Cyenoo.");
-      await load();
+      setInfo("Fonds sécurisés depuis votre wallet.");
+      void load();
     } catch (err) {
+      setTx({ ...tx, status: prev });
       setError(err instanceof Error ? err.message : "Financement impossible.");
     } finally {
       setBusy(false);
@@ -188,6 +129,10 @@ export default function TransactionDetailPage() {
       setError("Indiquez le motif du litige.");
       return;
     }
+    if (!tx) return;
+    const prev = tx.status;
+    setTx({ ...tx, status: "disputed" });
+    setDisputeOpen(false);
     setBusy(true);
     setError("");
     try {
@@ -196,9 +141,11 @@ export default function TransactionDetailPage() {
         body: { transaction_id: params.id, action: "open_dispute", reason: reason.trim() },
       });
       if (e) throw e;
-      setDisputeOpen(false);
-      await load();
+      setInfo("Signalement envoyé.");
+      void load();
     } catch (err) {
+      setTx({ ...tx, status: prev });
+      setDisputeOpen(true);
       setError(err instanceof Error ? err.message : "Litige impossible.");
     } finally {
       setBusy(false);
@@ -207,165 +154,181 @@ export default function TransactionDetailPage() {
 
   if (!tx) {
     return (
-      <main className="sp-page">
-        <p className="sp-muted">{error || "Chargement…"}</p>
-      </main>
+      <AppShell>
+        <section className="sp-page">
+          <div style={{ padding: "24px 4px", textAlign: "center" }}>
+            <p className={error ? "sp-form-error" : "sp-muted"}>{error || "Chargement…"}</p>
+          </div>
+        </section>
+      </AppShell>
     );
   }
 
-  const currency = tx.currency || "XOF";
-  const paymentLabel =
-    tx.payment_source === "direct_mm"
-      ? "Paiement direct Mobile Money"
-      : tx.payment_source === "wallet"
-        ? "Paiement par wallet"
-        : "—";
-
   return (
-    <main className="sp-page">
-      <div className="sp-page-head">
-        <button className="sp-back" onClick={() => router.back()} aria-label="Retour">←</button>
-        <div>
-          <p className="sp-eyebrow">Cyenoo · Transaction</p>
-          <h1 className="sp-title">{labels[tx.status] ?? tx.status}</h1>
-          <p className="sp-muted" style={{ fontSize: 12 }}>{tx.id.slice(0, 8)}…</p>
+    <AppShell>
+      <section className="sp-page">
+        <div className="sp-page-head">
+          <h1 className="sp-title" style={{ marginBottom: 0 }}>
+            {tx.description}
+          </h1>
+          <span className={`sp-status sp-status-${tx.status}`}>{labels[tx.status] ?? tx.status}</span>
         </div>
-      </div>
 
-      <section className="sp-section-card">
-        <h2>Résumé</h2>
-        <div className="sp-detail-grid">
-          <div><span>Montant</span><strong>{money(tx.amount, currency)}</strong></div>
-          <div><span>Total acheteur</span><strong>{money(tx.buyer_total ?? tx.amount, currency)}</strong></div>
-          <div><span>Escrow</span><strong>{money(tx.escrow_amount ?? tx.amount, currency)}</strong></div>
-          <div><span>Destinataire recevra</span><strong>{money(tx.seller_net ?? tx.amount, currency)}</strong></div>
-        </div>
-        <p style={{ marginTop: 12 }}><b>Description :</b> {tx.description}</p>
-        <p>
-          <b>Destinataire :</b> {tx.seller_phone}
-          {tx.recipient_operator ? ` · ${tx.recipient_operator}` : ""}
-          {tx.corridor_country ? ` · ${tx.corridor_country}` : tx.seller_country ? ` · ${tx.seller_country}` : ""}
-        </p>
-        <p>
-          <b>Mode :</b> {paymentLabel}
-          {tx.buyer_operator ? ` (${tx.buyer_operator})` : ""}
-        </p>
-        {tx.funding_status && (
-          <p><b>Financement :</b> {tx.funding_status}</p>
+        <section className="sp-section-card sp-card-blue">
+          <CardLineArtwork />
+          <div className="sp-balance-top">
+            <span>Total</span>
+          </div>
+          <div className="sp-total" style={{ margin: "6px 0 12px" }}>
+            {money(tx.buyer_total ?? tx.amount)}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              paddingTop: 12,
+              borderTop: "1px solid var(--sp-blue-card-line)",
+              fontSize: 13.5,
+            }}
+          >
+            <span>
+              {tx.seller_phone}
+              {tx.recipient_operator ? ` · ${tx.recipient_operator}` : ""}
+            </span>
+            <span style={{ opacity: 0.85, fontSize: 12 }}>
+              {new Date(tx.created_at).toLocaleDateString("fr-FR", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          </div>
+        </section>
+
+        {(tx.delivery_delay || tx.conditions) && (
+          <section className="sp-section-card">
+            {tx.delivery_delay && (
+              <p style={{ margin: tx.conditions ? "0 0 6px" : 0, fontSize: 13.5 }}>
+                <strong>Délai :</strong> {tx.delivery_delay}
+              </p>
+            )}
+            {tx.conditions && (
+              <p style={{ margin: 0, fontSize: 13.5 }}>
+                <strong>Conditions :</strong> {tx.conditions}
+              </p>
+            )}
+          </section>
+        )}
+
+        <section className="sp-section-card">
+          <div className="sp-action-stack">
+            {tx.status === "pending" && (
+              <>
+                <button
+                  type="button"
+                  className="safepay-primary cyenoo-primary"
+                  disabled={busy}
+                  onClick={
+                    tx.payment_source === "wallet"
+                      ? fundFromWallet
+                      : () => transition("funded", "Fonds sécurisés")
+                  }
+                >
+                  <ShieldCheck size={17} strokeWidth={2.3} />
+                  <span>Sécuriser</span>
+                </button>
+                <button
+                  type="button"
+                  className="sp-secondary-button"
+                  disabled={busy}
+                  onClick={() => transition("cancelled", "Transaction annulée")}
+                >
+                  <X size={17} strokeWidth={2.3} />
+                  <span>Annuler</span>
+                </button>
+              </>
+            )}
+
+            {(tx.status === "funded" || tx.status === "delivered") && (
+              <>
+                <button
+                  type="button"
+                  className="safepay-primary cyenoo-primary"
+                  style={{ fontSize: 13, padding: "10px 10px" }}
+                  disabled={busy}
+                  onClick={() => transition("completed", "Commande libérée")}
+                >
+                  <CheckCircle2 size={16} strokeWidth={2.4} style={{ flexShrink: 0 }} />
+                  <span>Libérer la commande</span>
+                </button>
+                <button
+                  type="button"
+                  className="sp-danger-button"
+                  style={{ fontSize: 13, padding: "10px 10px" }}
+                  disabled={busy}
+                  onClick={() => setDisputeOpen(true)}
+                >
+                  <AlertTriangle size={16} strokeWidth={2.4} style={{ flexShrink: 0 }} />
+                  <span>Signaler un problème</span>
+                </button>
+              </>
+            )}
+
+            {tx.status === "completed" && (
+              <p className="sp-form-message-success sp-span-2">
+                Les fonds ont été libérés au destinataire.
+              </p>
+            )}
+            {tx.status === "cancelled" && (
+              <p className="sp-muted sp-span-2">Cette transaction est annulée.</p>
+            )}
+            {tx.status === "disputed" && (
+              <p className="sp-muted sp-span-2">Litige ouvert — en cours de traitement.</p>
+            )}
+          </div>
+        </section>
+
+        {disputeOpen && (
+          <section className="sp-section-card">
+            <h2 style={{ marginBottom: 10 }}>Signaler un problème</h2>
+            <div className="sp-form">
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+                placeholder="Expliquez brièvement le problème…"
+              />
+              <div className="sp-action-stack">
+                <button
+                  type="button"
+                  className="sp-secondary-button"
+                  onClick={() => setDisputeOpen(false)}
+                >
+                  Fermer
+                </button>
+                <button
+                  type="button"
+                  className="sp-danger-button"
+                  disabled={busy}
+                  onClick={openDispute}
+                >
+                  Envoyer
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {info && <p className="sp-form-message-info">{info}</p>}
+        {error && (
+          <p className="sp-form-error" role="alert">
+            {error}
+          </p>
         )}
       </section>
-
-      {snapshot && (
-        <section className="sp-section-card" style={{ marginTop: 12 }}>
-          <h2>Frais</h2>
-          <div className="sp-detail-grid">
-            <div><span>Protection Cyenoo</span><strong>{money(snapshot.safepay_fee, currency)}</strong></div>
-            <div><span>Frais prestataire</span><strong>{money(snapshot.provider_collection_fee, currency)}</strong></div>
-          </div>
-        </section>
-      )}
-
-      {(tx.delivery_delay || tx.conditions) && (
-        <section className="sp-section-card" style={{ marginTop: 12 }}>
-          <h2>Détails convenus</h2>
-          {tx.delivery_delay && <p><b>Délai :</b> {tx.delivery_delay}</p>}
-          {tx.conditions && <p><b>Conditions :</b> {tx.conditions}</p>}
-        </section>
-      )}
-
-      <section className="sp-section-card" style={{ marginTop: 12 }}>
-        <h2>Actions</h2>
-        <div className="sp-action-stack">
-          {tx.status === "pending" && isBuyer && tx.payment_source === "wallet" && (
-            <button className="safepay-primary cyenoo-primary" disabled={busy} onClick={fundFromWallet}>
-              Sécuriser les fonds (wallet)
-            </button>
-          )}
-          {tx.status === "pending" && isBuyer && tx.payment_source === "direct_mm" && (
-            <p className="sp-muted">
-              En attente de confirmation du paiement Mobile Money par le prestataire.
-            </p>
-          )}
-          {tx.status === "pending" && isBuyer && !tx.payment_source && (
-            <button
-              className="safepay-primary cyenoo-primary"
-              disabled={busy}
-              onClick={() => transition("funded", "Buyer confirmed Cyenoo escrow")}
-            >
-              Sécuriser les fonds
-            </button>
-          )}
-          {tx.status === "pending" && isBuyer && (
-            <button
-              className="sp-secondary-button"
-              disabled={busy}
-              onClick={() => transition("cancelled", "Buyer cancelled transaction")}
-            >
-              Annuler
-            </button>
-          )}
-          {tx.status === "funded" && isSeller && (
-            <button
-              className="safepay-primary cyenoo-primary"
-              disabled={busy}
-              onClick={() => transition("delivered", "Seller marked transaction delivered")}
-            >
-              Confirmer la livraison
-            </button>
-          )}
-          {tx.status === "delivered" && isBuyer && (
-            <button
-              className="safepay-primary cyenoo-primary"
-              disabled={busy}
-              onClick={() => transition("completed", "Buyer confirmed delivery")}
-            >
-              Confirmer et libérer les fonds
-            </button>
-          )}
-          {(tx.status === "funded" || tx.status === "delivered") && (isBuyer || isSeller) && (
-            <button className="sp-secondary-button" disabled={busy} onClick={() => setDisputeOpen(true)}>
-              Ouvrir un litige
-            </button>
-          )}
-          {tx.status === "completed" && (
-            <p className="sp-success-note">Les fonds ont été libérés par Cyenoo.</p>
-          )}
-          {tx.status === "cancelled" && <p className="sp-muted">Cette transaction est annulée.</p>}
-          {tx.status === "disputed" && (
-            <p className="sp-muted">Dossier en litige — résolution via le support / admin.</p>
-          )}
-        </div>
-      </section>
-
-      {disputeOpen && (
-        <section className="sp-section-card" style={{ marginTop: 12 }}>
-          <h2>Ouvrir un litige</h2>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={4} placeholder="Expliquez clairement le problème…" />
-          <div className="sp-inline-actions">
-            <button className="sp-secondary-button" onClick={() => setDisputeOpen(false)}>Retour</button>
-            <button className="safepay-primary cyenoo-primary" disabled={busy} onClick={openDispute}>Confirmer le litige</button>
-          </div>
-        </section>
-      )}
-
-      <section className="sp-section-card" style={{ marginTop: 12 }}>
-        <h2>Historique</h2>
-        <div className="sp-history">
-          {history.map((event) => (
-            <div key={event.id} className="sp-history-row">
-              <span className="sp-history-dot" />
-              <span>
-                <strong>{labels[event.to_status] ?? event.to_status}</strong>
-                <small>{event.reason ?? "Changement d'état"}</small>
-                <small>{new Date(event.created_at).toLocaleString("fr-FR")}</small>
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {info && <p className="sp-muted" style={{ marginTop: 12 }}>{info}</p>}
-      {error && <p className="sp-form-error" role="alert">{error}</p>}
-    </main>
+    </AppShell>
   );
 }

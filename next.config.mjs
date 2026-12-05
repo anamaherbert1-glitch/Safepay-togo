@@ -1,5 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: "standalone",
+  devIndicators: false,
+  allowedDevOrigins: [
+    "**.run.app",
+    "**.google.com",
+    "**.corp.google.com",
+    "localhost",
+    "127.0.0.1",
+  ],
   async rewrites() {
     return [
       { source: "/icons/icon-192.png", destination: "/icon-192" },

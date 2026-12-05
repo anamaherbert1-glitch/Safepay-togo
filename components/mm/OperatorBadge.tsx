@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MM_BRAND_STYLE, type MmOperator } from "@/lib/mm-operators";
+import { type MmOperator } from "@/lib/mm-operators";
 
 type Props = {
   operator: MmOperator;
@@ -10,12 +10,11 @@ type Props = {
   size?: "sm" | "md";
 };
 
-export function OperatorBadge({ operator, selected, onClick, size = "md" }: Props) {
-  const style = MM_BRAND_STYLE[operator.brand];
+export function OperatorBadge({ operator, selected, onClick, size = "sm" }: Props) {
   const isButton = typeof onClick === "function";
-  const pad = size === "sm" ? "8px 10px" : "12px 14px";
-  const fontSize = size === "sm" ? 12 : 13;
-  const iconSize = size === "sm" ? 32 : 40;
+  const pad = size === "sm" ? "8px 10px" : "9px 12px";
+  const fontSize = size === "sm" ? 12.5 : 13;
+  const iconSize = size === "sm" ? 28 : 30;
   const [imgOk, setImgOk] = useState(true);
 
   const logo = (
@@ -23,31 +22,30 @@ export function OperatorBadge({ operator, selected, onClick, size = "md" }: Prop
       style={{
         width: iconSize,
         height: iconSize,
-        borderRadius: 10,
+        borderRadius: 8,
         overflow: "hidden",
         flexShrink: 0,
-        background: style.bg,
+        background: "transparent",
         display: "grid",
         placeItems: "center",
-        border: `1px solid ${style.border}`,
       }}
     >
       {imgOk ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={operator.logo}
-          alt=""
+          alt={operator.label}
           width={iconSize}
           height={iconSize}
-          style={{ width: iconSize, height: iconSize, objectFit: "cover" }}
+          style={{ width: iconSize, height: iconSize, objectFit: "contain", borderRadius: 6 }}
           onError={() => setImgOk(false)}
         />
       ) : (
         <span
           style={{
-            fontWeight: 900,
-            fontSize: size === "sm" ? 9 : 11,
-            color: style.accent,
+            fontWeight: 700,
+            fontSize: 10,
+            color: "var(--sp-primary)",
           }}
         >
           {operator.short}
@@ -59,8 +57,18 @@ export function OperatorBadge({ operator, selected, onClick, size = "md" }: Prop
   const content = (
     <>
       {logo}
-      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, textAlign: "left" }}>
-        <strong style={{ fontSize, fontWeight: 800, color: style.fg, lineHeight: 1.2 }}>
+      <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, textAlign: "left" }}>
+        <strong
+          style={{
+            fontSize,
+            fontWeight: 700,
+            color: selected ? "var(--sp-primary)" : "var(--sp-text)",
+            lineHeight: 1.2,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
           {operator.label}
         </strong>
       </span>
@@ -70,16 +78,19 @@ export function OperatorBadge({ operator, selected, onClick, size = "md" }: Prop
   const baseStyle: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     padding: pad,
-    borderRadius: 14,
-    border: selected ? `2px solid ${style.accent}` : `1px solid ${style.border}`,
-    background: selected ? style.bg : "var(--sp-card, #fff)",
-    boxShadow: selected ? `0 0 0 3px ${style.bg}` : "none",
+    borderRadius: 13,
+    border: selected ? "1.5px solid var(--sp-primary)" : "1.5px solid transparent",
+    background: selected ? "var(--sp-blue-soft-bg)" : "var(--sp-card)",
+    boxShadow: selected
+      ? "0 4px 14px rgba(14, 165, 233, 0.16)"
+      : "0 2px 8px rgba(15, 23, 42, 0.04)",
+    color: "var(--sp-text)",
     cursor: isButton ? "pointer" : "default",
     width: "100%",
     minWidth: 0,
-    transition: "border-color .15s ease, box-shadow .15s ease",
+    transition: "border-color .15s ease, background-color .15s ease, box-shadow .15s ease",
   };
 
   if (isButton) {
@@ -112,8 +123,8 @@ export function OperatorBadgeGrid({ operators, value, onChange }: GridProps) {
       style={{
         display: "grid",
         gridTemplateColumns: "1fr 1fr",
-        gap: 10,
-        marginTop: 8,
+        gap: 8,
+        marginTop: 4,
       }}
       role="listbox"
       aria-label="Opérateurs Mobile Money"
@@ -124,6 +135,7 @@ export function OperatorBadgeGrid({ operators, value, onChange }: GridProps) {
           operator={op}
           selected={value === op.code}
           onClick={() => onChange(op.code)}
+          size="sm"
         />
       ))}
     </div>

@@ -1,5 +1,128 @@
 "use client";
+
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-function BackIcon(){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>}
-function ShieldIcon(){return <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 20 6v5c0 5-3.2 8.4-8 10-4.8-1.6-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg>}
-export default function SecurityPage(){const router=useRouter();return <main className="safepay-shell safepay-dashboard"><header className="sp-header"><button className="auth-back-button" onClick={()=>router.back()} aria-label="Retour"><BackIcon/></button><strong className="sp-brand">Sécurité</strong><span className="sp-header-spacer"/></header><section className="sp-content"><div className="sp-profile-card safepay-card"><div className="sp-empty-icon"><ShieldIcon/></div><h2>Sécurité du compte</h2><p className="sp-muted">Gérez vos protections SafePay, notamment la biométrie et les paramètres de sécurité.</p><button className="safepay-primary" type="button" onClick={()=>router.push("/settings")}>Ouvrir les paramètres de sécurité</button></div></section></main>}
+import { CheckCircle2, Fingerprint, Lock, Settings, ShieldCheck } from "lucide-react";
+import { AppShell } from "@/components/navigation/AppShell";
+import { createClient } from "@/lib/supabase/client";
+
+export default function SecurityPage() {
+  const router = useRouter();
+  const [biometric, setBiometric] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const s = createClient();
+    void s.rpc("get_my_security").then(({ data }) => {
+      if (data?.biometric_enabled !== undefined) setBiometric(Boolean(data.biometric_enabled));
+    });
+  }, []);
+
+  async function enableBiometric() {
+    setBusy(true);
+    setError("");
+    setMsg("");
+    try {
+      const s = createClient();
+      const auth = s.auth as any;
+      if (typeof auth.registerPasskey === "function") {
+        const { error: pe } = await auth.registerPasskey();
+        if (pe) throw pe;
+      }
+      const { error: se } = await s.rpc("set_my_biometric", { p_enabled: true });
+      if (se) throw se;
+      setBiometric(true);
+      setMsg("Biométrie activée sur votre compte Cyenoo.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Activation impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppShell>
+      <section className="sp-page">
+        <div className="sp-page-head">
+          <h1 className="sp-title" style={{ marginBottom: 0 }}>
+            Sécurité
+          </h1>
+        </div>
+
+        <section className="sp-section-card sp-profile-card">
+          <div className="sp-empty-icon" style={{ margin: "0 auto 8px" }}>
+            <ShieldCheck size={28} strokeWidth={2} />
+          </div>
+          <h2>Protection Cyenoo</h2>
+          <p className="sp-muted" style={{ marginBottom: 16 }}>
+            Code PIN à 6 chiffres et déverrouillage biométrique obligatoire.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "12px 14px",
+              borderRadius: 14,
+              background: "var(--sp-soft)",
+              marginBottom: 14,
+            }}
+          >
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Biométrie</span>
+            {biometric ? (
+              <span className="sp-success-note">
+                <CheckCircle2 size={16} strokeWidth={2.3} /> Active
+              </span>
+            ) : (
+              <span className="sp-muted" style={{ fontWeight: 600 }}>
+                Non configurée
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: "grid", gap: 10 }}>
+            {!biometric && (
+              <button
+                type="button"
+                className="safepay-primary cyenoo-primary"
+                disabled={busy}
+                onClick={() => void enableBiometric()}
+              >
+                <Fingerprint size={18} strokeWidth={2.2} />
+                <span>{busy ? "Activation…" : "Activer la biométrie"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="safepay-primary cyenoo-primary"
+              onClick={() => window.dispatchEvent(new Event("cyenoo-lock-app"))}
+            >
+              <Lock size={18} strokeWidth={2.2} />
+              <span>Verrouiller l&apos;application</span>
+            </button>
+
+            <button
+              type="button"
+              className="sp-secondary-button"
+              onClick={() => router.push("/settings")}
+            >
+              <Settings size={18} strokeWidth={2} />
+              <span>Modifier le code PIN</span>
+            </button>
+          </div>
+        </section>
+
+        {msg && <p className="sp-form-message-success">{msg}</p>}
+        {error && (
+          <p className="sp-form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+    </AppShell>
+  );
+}

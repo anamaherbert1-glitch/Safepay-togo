@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient as createSupabaseJsClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createStubSupabaseClient } from "./stub";
 
 /**
  * Single browser client. Session is stored ONLY in localStorage (key: cyenoo-auth).
@@ -9,21 +10,20 @@ import { createClient as createSupabaseJsClient, type SupabaseClient } from "@su
 let browserClient: SupabaseClient | null = null;
 
 export function createClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return createStubSupabaseClient();
+  }
+
   if (typeof window === "undefined") {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-    return createSupabaseJsClient(url, key, {
+    return createSupabaseJsClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
 
   if (browserClient) return browserClient;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) {
-    throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY");
-  }
 
   browserClient = createSupabaseJsClient(url, anonKey, {
     auth: {

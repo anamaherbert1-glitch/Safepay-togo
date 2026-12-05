@@ -2,63 +2,50 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { ArrowLeft, ArrowLeftRight, Bell, Home, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getNotificationSoundEnabled, getTheme, type CyenooTheme } from "@/lib/preferences";
 import { playNotificationSound } from "@/lib/notificationSound";
 import { useCyenooLanguage } from "@/lib/i18n";
+import { AmbientArtwork } from "@/components/ui/AmbientArtwork";
+import { CyenooLoader } from "@/components/ui/CyenooLoader";
+import { CyenooLockScreen } from "@/components/auth/CyenooLockScreen";
 
 const PROFILE_FLAG = "cyenoo-profile-complete";
 const BIO_FLAG = "cyenoo-biometric-unlocked";
+const FAST_AUTH_FLAG = "cyenoo-fast-auth-ok";
 
-function HomeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3.5 10.5 12 3l8.5 7.5" />
-      <path d="M5.5 9.5v10h13v-10M9.5 19.5v-6h5v6" />
-    </svg>
-  );
+let memoryAuthorized = false;
+let memoryAvatarUrl = "";
+let clientHydrated = false;
+
+function canFastAuthorizeSync(): boolean {
+  if (!clientHydrated) return false;
+  if (memoryAuthorized) return true;
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.sessionStorage.getItem(FAST_AUTH_FLAG) === "1") return true;
+    const raw = window.localStorage.getItem("cyenoo-test-mode-store-v1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.session?.user && parsed?.profile?.full_name) {
+        if (parsed.profile.avatar_url) memoryAvatarUrl = parsed.profile.avatar_url;
+        return true;
+      }
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return false;
 }
-function TransactionsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M6 7h11" />
-      <path d="m14 4 3 3-3 3" />
-      <path d="M18 17H7" />
-      <path d="m10 14-3 3 3 3" />
-    </svg>
-  );
-}
-function NotificationsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-      <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </svg>
-  );
-}
-function ProfileIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-      <circle cx="12" cy="12" r="9.2" />
-      <circle cx="12" cy="9" r="2.7" />
-      <path d="M7.2 18c.9-2.6 2.5-3.9 4.8-3.9s3.9 1.3 4.8 3.9" />
-    </svg>
-  );
-}
-function BackIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15 5 8 12l7 7" />
-      <path d="M9 12h9" />
-    </svg>
-  );
-}
-function withTimeout<T>(promise: PromiseLike<T>, ms = 20000): Promise<T> {
+
+function withTimeout<T>(promise: PromiseLike<T>, ms = 8000): Promise<T> {
   return Promise.race([
     Promise.resolve(promise),
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error("Chargement trop long.")), ms)),
   ]);
 }
+
 function fallbackPath(pathname: string) {
   if (pathname.startsWith("/transactions/")) return "/transactions";
   if (pathname.startsWith("/wallet/")) return "/wallet";
@@ -67,36 +54,75 @@ function fallbackPath(pathname: string) {
   return "/dashboard";
 }
 
+function headerTitle(pathname: string, en: boolean) {
+  if (pathname.startsWith("/wallet/deposit")) return en ? "Top up" : "Recharger";
+  if (pathname.startsWith("/wallet/withdraw")) return en ? "Withdraw" : "Retirer";
+  if (pathname.startsWith("/wallet")) return "Wallet";
+  if (pathname.startsWith("/transactions/new")) return en ? "New transfer" : "Nouvel envoi";
+  if (pathname.startsWith("/transactions/")) return en ? "Transfer details" : "Détails";
+  if (pathname.startsWith("/transactions")) return "Transactions";
+  if (pathname.startsWith("/notifications")) return "Notifications";
+  if (pathname.startsWith("/profile")) return en ? "Profile" : "Profil";
+  if (pathname.startsWith("/settings")) return en ? "Settings" : "Paramètres";
+  if (pathname.startsWith("/security")) return en ? "Security" : "Sécurité";
+  if (pathname.startsWith("/services")) return "Services";
+  if (pathname.startsWith("/mobile-money")) return "Mobile Money";
+  if (pathname.startsWith("/disputes")) return en ? "Disputes" : "Litiges";
+  if (pathname.startsWith("/invoices")) return en ? "Invoices" : "Factures";
+  if (pathname.startsWith("/support")) return "Support";
+  if (pathname.startsWith("/feedback")) return en ? "Feedback" : "Votre avis";
+  return "Cyenoo";
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { language } = useCyenooLanguage();
-  const [checking, setChecking] = useState(true);
-  const [authorized, setAuthorized] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState("");
+  const en = language === "en";
+
+  const initialFastOk = canFastAuthorizeSync();
+  const [checking, setChecking] = useState(!initialFastOk);
+  const [authorized, setAuthorized] = useState(initialFastOk);
+  const [locked, setLocked] = useState(false);
+  const [lockUserName, setLockUserName] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState(() => memoryAvatarUrl);
+
   const items = [
-    { href: "/dashboard", label: language === "en" ? "Home" : "Accueil", icon: <HomeIcon /> },
-    { href: "/transactions", label: "Transactions", icon: <TransactionsIcon /> },
-    { href: "/notifications", label: "Notifications", icon: <NotificationsIcon /> },
-    { href: "/profile", label: language === "en" ? "Profile" : "Profil", icon: <ProfileIcon /> },
+    { href: "/dashboard", label: en ? "Home" : "Accueil", Icon: Home },
+    { href: "/transactions", label: "Transactions", Icon: ArrowLeftRight },
+    { href: "/notifications", label: "Notifications", Icon: Bell },
+    { href: "/profile", label: en ? "Profile" : "Profil", Icon: User },
   ];
 
   useEffect(() => {
+    items.forEach((item) => {
+      if (item.href !== pathname) {
+        try {
+          router.prefetch(item.href);
+        } catch {}
+      }
+    });
+    try {
+      router.prefetch("/transactions/new");
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  useEffect(() => {
+    clientHydrated = true;
     let active = true;
     let notificationChannel: any = null;
     const supabase = createClient();
 
     const load = async () => {
-      setChecking(true);
+      if (!canFastAuthorizeSync()) {
+        setChecking(true);
+      }
       try {
-        let session = (await withTimeout(supabase.auth.getSession())).data.session;
-        if (!session) {
-          await new Promise((r) => setTimeout(r, 250));
-          session = (await withTimeout(supabase.auth.getSession())).data.session;
-        }
+        const sessionRes = await withTimeout(supabase.auth.getSession());
         if (!active) return;
 
-        let user = session?.user ?? null;
+        let user = sessionRes.data.session?.user ?? null;
         if (!user) {
           const {
             data: { user: u2 },
@@ -104,6 +130,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           } = await withTimeout(supabase.auth.getUser());
           if (!active) return;
           if (uErr || !u2) {
+            memoryAuthorized = false;
+            try {
+              sessionStorage.removeItem(FAST_AUTH_FLAG);
+            } catch {}
             router.replace("/login");
             return;
           }
@@ -117,56 +147,54 @@ export function AppShell({ children }: { children: ReactNode }) {
         if (!cachedComplete) {
           const { data: rawProfile, error: profileError } = await withTimeout(supabase.rpc("get_my_profile"));
           if (!active) return;
-          if (profileError) {
-            console.warn("[Cyenoo] get_my_profile", profileError.message);
-            setAuthorized(true);
-            return;
-          }
-          const profile = Array.isArray(rawProfile) ? rawProfile[0] : rawProfile;
-          if (!profile || !profile.full_name) {
-            router.replace("/auth?resume=1");
-            return;
-          }
-          try {
-            localStorage.setItem(PROFILE_FLAG, "1");
-            sessionStorage.setItem("cyenoo-profile-complete", "1");
-          } catch {}
-          setAvatarUrl(profile.avatar_url || "");
-        }
-
-        try {
-          const { data: security } = await withTimeout(
-            supabase.from("user_security").select("biometric_enabled").eq("user_id", user.id).maybeSingle()
-          );
-          if (
-            security?.biometric_enabled &&
-            pathname !== "/profile" &&
-            typeof window !== "undefined" &&
-            sessionStorage.getItem(BIO_FLAG) !== "1" &&
-            sessionStorage.getItem("cyenoo-biometric-unlocked") !== "1"
-          ) {
-            const auth = supabase.auth as any;
-            if (typeof auth.signInWithPasskey === "function") {
-              const listed =
-                typeof auth.passkey?.list === "function"
-                  ? await auth.passkey.list()
-                  : { data: [], error: null };
-              if (!listed.error && Array.isArray(listed.data) && listed.data.length > 0) {
-                const { error: passkeyError } = await auth.signInWithPasskey();
-                if (!passkeyError) {
-                  try {
-                    sessionStorage.setItem(BIO_FLAG, "1");
-                    sessionStorage.setItem("cyenoo-biometric-unlocked", "1");
-                  } catch {}
-                }
-              }
+          if (!profileError) {
+            const profile = Array.isArray(rawProfile) ? rawProfile[0] : rawProfile;
+            if (!profile || !profile.full_name) {
+              router.replace("/auth?resume=1");
+              return;
+            }
+            try {
+              localStorage.setItem(PROFILE_FLAG, "1");
+              sessionStorage.setItem("cyenoo-profile-complete", "1");
+            } catch {}
+            if (profile.avatar_url) {
+              memoryAvatarUrl = profile.avatar_url;
+              setAvatarUrl(profile.avatar_url);
             }
           }
-        } catch (bioErr) {
-          console.warn("[Cyenoo] biometric gate skipped", bioErr);
         }
 
+        memoryAuthorized = true;
+        try {
+          sessionStorage.setItem(FAST_AUTH_FLAG, "1");
+        } catch {}
         setAuthorized(true);
+        setChecking(false);
+
+        // Check if biometric / PIN lock is active and needs unlock for this session
+        if (
+          typeof window !== "undefined" &&
+          sessionStorage.getItem(BIO_FLAG) !== "1" &&
+          sessionStorage.getItem("cyenoo-biometric-unlocked") !== "1"
+        ) {
+          void Promise.resolve(
+            Promise.all([
+              supabase.rpc("get_my_security"),
+              supabase.rpc("get_my_profile"),
+            ])
+          )
+            .then(([secRes, profRes]) => {
+              if (!active) return;
+              const sec = secRes?.data as { biometric_enabled?: boolean } | null;
+              const prof = Array.isArray(profRes?.data) ? profRes.data[0] : profRes?.data;
+              if (prof?.full_name) setLockUserName(prof.full_name);
+              if (sec?.biometric_enabled) {
+                setLocked(true);
+              }
+            })
+            .catch(() => {});
+        }
+
         notificationChannel = supabase
           .channel(`cyenoo-global-notifications-${user.id}`)
           .on(
@@ -185,7 +213,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             data: { session: s2 },
           } = await supabase.auth.getSession();
           if (!s2) router.replace("/login");
-          else setAuthorized(true);
+          else {
+            memoryAuthorized = true;
+            setAuthorized(true);
+          }
         } catch {
           if (active) router.replace("/login");
         }
@@ -198,24 +229,32 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
+        memoryAuthorized = false;
+        memoryAvatarUrl = "";
         setAuthorized(false);
         try {
           localStorage.removeItem(PROFILE_FLAG);
           sessionStorage.removeItem("cyenoo-profile-complete");
           sessionStorage.removeItem(BIO_FLAG);
           sessionStorage.removeItem("cyenoo-biometric-unlocked");
+          sessionStorage.removeItem(FAST_AUTH_FLAG);
         } catch {}
         router.replace("/login");
         return;
       }
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
-        if (session?.user) setAuthorized(true);
+        if (session?.user) {
+          memoryAuthorized = true;
+          setAuthorized(true);
+        }
       }
     });
 
     const onAvatarUpdated = (event: Event) => {
       const custom = event as CustomEvent<{ url?: string }>;
-      setAvatarUrl(custom.detail?.url || "");
+      const nextUrl = custom.detail?.url || "";
+      memoryAvatarUrl = nextUrl;
+      setAvatarUrl(nextUrl);
     };
     const onThemeUpdated = (event: Event) => {
       const custom = event as CustomEvent<{ theme?: CyenooTheme }>;
@@ -231,8 +270,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         sessionStorage.removeItem("cyenoo-biometric-unlocked");
       } catch {}
     };
+    const onLockApp = () => {
+      try {
+        sessionStorage.removeItem(BIO_FLAG);
+        sessionStorage.removeItem("cyenoo-biometric-unlocked");
+      } catch {}
+      setLocked(true);
+    };
     window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
     window.addEventListener("cyenoo-theme-updated", onThemeUpdated);
+    window.addEventListener("cyenoo-lock-app", onLockApp);
     window.addEventListener("pagehide", clearBiometricOnPageHide);
     return () => {
       active = false;
@@ -240,6 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (notificationChannel) void supabase.removeChannel(notificationChannel);
       window.removeEventListener("cyenoo-avatar-updated", onAvatarUpdated);
       window.removeEventListener("cyenoo-theme-updated", onThemeUpdated);
+      window.removeEventListener("cyenoo-lock-app", onLockApp);
       window.removeEventListener("pagehide", clearBiometricOnPageHide);
     };
   }, [router, pathname]);
@@ -252,50 +300,72 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     router.replace(fallbackPath(pathname));
   }
+
   function navigate(href: string) {
     if (href !== pathname) router.push(href);
   }
+
   if (checking || !authorized) {
     return (
       <div className="cyenoo-shell cyenoo-dashboard">
-        <div className="sp-page-loading" role="status" aria-label={language === "en" ? "Loading" : "Chargement"}>
-          <span className="sp-loader" aria-hidden="true" />
+        <AmbientArtwork />
+        <div className="sp-page-loading" style={{ position: "relative", zIndex: 1, minHeight: "80dvh" }}>
+          <CyenooLoader size={58} />
         </div>
       </div>
     );
   }
+
+  if (locked) {
+    return (
+      <CyenooLockScreen
+        mode="unlock"
+        userName={lockUserName}
+        onUnlocked={() => setLocked(false)}
+        onFallbackSignOut={async () => {
+          const s = createClient();
+          await s.auth.signOut();
+          router.replace("/login");
+        }}
+      />
+    );
+  }
+
   return (
     <div className="cyenoo-shell cyenoo-dashboard">
-      {pathname !== "/dashboard" && (
+      <AmbientArtwork />
+      {!["/dashboard", "/profile", "/support"].includes(pathname) && (
         <header className="sp-header">
-          <button className="sp-back" onClick={goBack} aria-label={language === "en" ? "Back" : "Retour"}>
-            <BackIcon />
+          <button className="sp-back" onClick={goBack} aria-label={en ? "Back" : "Retour"}>
+            <ArrowLeft size={20} strokeWidth={2.35} aria-hidden="true" />
           </button>
-          <span className="sp-header-spacer" />
+          <strong>{headerTitle(pathname, en)}</strong>
           <span className="sp-header-spacer" />
         </header>
       )}
-      <main className="sp-content">{children}</main>
-      <nav className="sp-bottom-nav" aria-label={language === "en" ? "Main navigation" : "Navigation principale"}>
-        {items.map((item) => {
-          const isProfile = item.href === "/profile";
+      <main className={`sp-content${pathname === "/profile" || pathname === "/support" ? " sp-content-bleed" : ""}`}>
+        {children}
+      </main>
+      <nav className="sp-bottom-nav" aria-label={en ? "Main navigation" : "Navigation principale"}>
+        {items.map(({ href, label, Icon }) => {
+          const isProfile = href === "/profile";
           const active =
-            pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+            pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
           return (
             <button
-              key={item.href}
+              key={href}
               className={active ? "active" : ""}
-              onClick={() => navigate(item.href)}
+              onClick={() => navigate(href)}
               aria-current={active ? "page" : undefined}
             >
               <span className={isProfile ? "sp-nav-profile-icon" : ""} aria-hidden="true">
                 {isProfile && avatarUrl ? (
                   <img src={avatarUrl} alt="" onError={() => setAvatarUrl("")} />
                 ) : (
-                  item.icon
+                  <Icon size={26} strokeWidth={active ? 2.75 : 2.4} />
                 )}
               </span>
-              <small>{item.label}</small>
+              <small>{label}</small>
             </button>
           );
         })}

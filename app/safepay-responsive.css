@@ -1,16 +1,20 @@
-/* SafePay responsive layer — preserves the V5 visual system and adapts layout by viewport. */
+/* Cyenoo responsive layer — adapts cleanly from 360px phones to wide desktops */
 
-html, body {
+html,
+body {
   min-width: 0;
   width: 100%;
 }
 
 body {
   min-height: 100dvh;
+  background-color: var(--sp-bg);
+  background-image: var(--sp-bg-wash);
 }
 
+.cyenoo-shell,
 .safepay-shell {
-  width: min(430px, 100vw);
+  width: min(440px, 100vw);
   min-height: 100dvh;
 }
 
@@ -20,42 +24,39 @@ body {
 
 .sp-content img,
 .safepay-shell img,
-.safepay-shell svg {
+.cyenoo-shell img,
+.safepay-shell svg,
+.cyenoo-shell svg {
   max-width: 100%;
 }
 
 .sp-bottom-nav {
   padding-bottom: env(safe-area-inset-bottom);
-  height: calc(70px + env(safe-area-inset-bottom));
+  height: calc(72px + env(safe-area-inset-bottom));
 }
 
 .sp-bottom-nav button {
   min-width: 0;
-  min-height: 44px;
-}
-
-.sp-form input,
-.sp-form select,
-.sp-form textarea,
-.sp-section-card textarea,
-.sp-secondary-button,
-.safepay-primary,
-.sp-small-button {
-  min-height: 44px;
+  min-height: 52px;
 }
 
 /* Tablet */
 @media (min-width: 600px) {
+  .cyenoo-shell,
   .safepay-shell {
     width: min(760px, 100vw);
   }
 
+  .sp-bottom-nav {
+    width: min(760px, 100vw);
+  }
+
   .sp-content {
-    padding: 18px 28px 112px;
+    padding: 18px 28px 108px;
   }
 
   .sp-title {
-    font-size: 30px;
+    font-size: 28px;
   }
 
   .sp-section-card {
@@ -63,11 +64,11 @@ body {
   }
 
   .sp-balance-card {
-    padding: 26px;
+    padding: 24px;
   }
 
   .sp-total {
-    font-size: 38px;
+    font-size: 36px;
   }
 
   .sp-quick-actions {
@@ -75,62 +76,55 @@ body {
   }
 
   .sp-action-icon {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
   }
 
   .sp-services {
-    gap: 14px;
-  }
-
-  .sp-services-page,
-  .sp-transaction-list,
-  .sp-notification-list {
     gap: 12px;
   }
 }
 
-/* Desktop / laptop */
+/* Desktop */
 @media (min-width: 1024px) {
-  body {
-    background: #eef2f8;
-  }
-
+  .cyenoo-shell,
   .safepay-shell {
-    width: min(1180px, 100vw);
+    width: min(1040px, 100vw);
     min-height: 100dvh;
     margin: 0 auto;
-    background: var(--sp-bg);
-    box-shadow: 0 0 60px rgba(16, 24, 40, .08);
+    background-color: var(--sp-bg);
+    background-image: var(--sp-bg-wash);
+    border-left: 1px solid var(--sp-line);
+    border-right: 1px solid var(--sp-line);
   }
 
   .sp-content {
-    width: min(1120px, 100%);
+    width: min(980px, 100%);
     margin: 0 auto;
-    padding: 28px 36px 112px;
+    padding: 24px 32px 112px;
   }
 
   .sp-header {
-    height: 72px;
-    padding: 12px 36px;
+    height: 64px;
+    padding: 10px 32px;
   }
 
   .sp-title {
-    font-size: 32px;
+    font-size: 30px;
   }
 
   .sp-balance-card {
-    padding: 30px;
+    padding: 28px;
   }
 
   .sp-total {
-    font-size: 42px;
+    font-size: 40px;
   }
 
   .sp-quick-actions {
     grid-template-columns: repeat(4, minmax(110px, 1fr));
-    gap: 18px;
-    padding: 20px 4px 16px;
+    gap: 16px;
+    padding: 18px 4px 12px;
   }
 
   .sp-action {
@@ -138,33 +132,19 @@ body {
   }
 
   .sp-action-icon {
-    width: 58px;
-    height: 58px;
+    width: 56px;
+    height: 56px;
   }
 
   .sp-section-card {
-    margin-top: 16px;
+    margin-top: 14px;
     padding: 22px;
-    border-radius: 20px;
-  }
-
-  .sp-section-card h2,
-  .sp-section-head h2 {
-    font-size: 18px;
+    border-radius: 18px;
   }
 
   .sp-services {
     grid-template-columns: repeat(4, minmax(130px, 1fr));
-    gap: 18px;
-  }
-
-  .sp-services button {
-    font-size: 12px;
-  }
-
-  .service-icon {
-    width: 52px;
-    height: 52px;
+    gap: 14px;
   }
 
   .sp-services-page {
@@ -172,7 +152,7 @@ body {
   }
 
   .sp-form {
-    max-width: 760px;
+    max-width: 720px;
   }
 
   .sp-detail-grid {
@@ -180,8 +160,8 @@ body {
   }
 
   .sp-bottom-nav {
-    width: min(1180px, 100vw);
-    height: 78px;
+    width: min(1040px, 100vw);
+    height: 76px;
     left: 50%;
     transform: translateX(-50%);
     border-left: 1px solid var(--sp-line);
@@ -190,27 +170,7 @@ body {
 
   .sp-bottom-nav button {
     font-size: 12px;
-    gap: 5px;
-  }
-
-  .sp-bottom-nav button svg {
-    width: 23px;
-    height: 23px;
-  }
-}
-
-/* Large desktop */
-@media (min-width: 1440px) {
-  .safepay-shell {
-    width: min(1320px, 100vw);
-  }
-
-  .sp-content {
-    width: min(1240px, 100%);
-  }
-
-  .sp-bottom-nav {
-    width: min(1320px, 100vw);
+    gap: 4px;
   }
 }
 
@@ -226,7 +186,7 @@ body {
   }
 
   .sp-balance-card {
-    padding: 17px;
+    padding: 16px;
   }
 
   .sp-total {
@@ -234,16 +194,16 @@ body {
   }
 
   .sp-quick-actions {
-    gap: 3px;
+    gap: 4px;
   }
 
   .sp-action {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .sp-action-icon {
-    width: 40px;
-    height: 40px;
+    width: 46px;
+    height: 46px;
   }
 
   .sp-inline-actions,
@@ -252,7 +212,6 @@ body {
   }
 }
 
-/* iPhone safe-area / notched devices */
 @supports (padding: max(0px)) {
   .sp-content {
     padding-left: max(16px, env(safe-area-inset-left));
@@ -265,7 +224,6 @@ body {
   }
 }
 
-/* Prevent accidental horizontal overflow from long financial values or labels. */
 .sp-section-card,
 .sp-balance-card,
 .sp-transaction-row,

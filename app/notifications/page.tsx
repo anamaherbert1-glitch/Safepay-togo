@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Bell, BellRing } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
+import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { createClient } from "@/lib/supabase/client";
 
 type NotificationItem = {
@@ -58,12 +60,15 @@ export default function NotificationsPage() {
   return (
     <AppShell>
       <section className="sp-page">
-        <p className="sp-eyebrow">Centre d'alertes</p>
-        <h1 className="sp-title">Notifications</h1>
+        <div className="sp-page-head">
+          <div>
+            <h1 className="sp-title">Notifications</h1>
+          </div>
+        </div>
 
         {loading ? (
-          <div className="sp-page-loading" role="status" aria-label="Chargement">
-            <span className="sp-loader" />
+          <div className="sp-page-loading">
+            <CyenooLoader size={52} />
           </div>
         ) : error ? (
           <section className="sp-section-card">
@@ -71,18 +76,28 @@ export default function NotificationsPage() {
           </section>
         ) : items.length === 0 ? (
           <section className="sp-section-card sp-empty-list">
+            <div className="sp-empty-icon">
+              <Bell size={22} strokeWidth={1.8} />
+            </div>
             <strong>Aucune notification</strong>
-            <span>Les nouvelles alertes apparaîtront ici.</span>
+            <span>Vos alertes apparaîtront ici.</span>
           </section>
         ) : (
           <section className="sp-notification-list">
             {items.map((item) => (
               <button
+                type="button"
                 key={item.id}
                 className={`sp-notification-row${item.is_read ? " read" : ""}`}
                 onClick={() => !item.is_read && markRead(item.id)}
               >
-                <span className="sp-notification-dot" />
+                <span className={`sp-tx-icon${item.is_read ? " muted" : ""}`}>
+                  {item.is_read ? (
+                    <Bell size={18} strokeWidth={2} />
+                  ) : (
+                    <BellRing size={18} strokeWidth={2.3} />
+                  )}
+                </span>
                 <span>
                   <strong>{item.title}</strong>
                   <small>{item.message ?? ""}</small>

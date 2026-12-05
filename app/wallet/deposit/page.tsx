@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowDownLeft } from "lucide-react";
+import { AppShell } from "@/components/navigation/AppShell";
 import { createClient } from "@/lib/supabase/client";
 import {
   CYENOO_CORRIDORS,
@@ -31,8 +33,7 @@ export default function DepositPage() {
         if (!active) return;
         const profile = Array.isArray(data) ? data[0] : data;
         if (profile?.country) {
-          const c = corridorFromCountryCode(String(profile.country));
-          setCountry(c);
+          setCountry(corridorFromCountryCode(String(profile.country)));
         }
         if (profile?.phone) setPhone(String(profile.phone));
       } catch {
@@ -53,7 +54,7 @@ export default function DepositPage() {
     setError("");
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount % 5 !== 0) {
-      setError("Le montant doit être positif et être un multiple de 5 XOF.");
+      setError("Le montant doit être positif et multiple de 5 XOF.");
       return;
     }
     if (!operatorCode) {
@@ -101,72 +102,79 @@ export default function DepositPage() {
   }
 
   return (
-    <main className="safepay-shell cyenoo-shell safepay-dashboard cyenoo-dashboard">
-      <header className="sp-header">
-        <button className="sp-back" onClick={() => router.back()} aria-label="Retour">
-          ←
-        </button>
-        <strong>Recharger</strong>
-        <span style={{ width: 36 }} />
-      </header>
-      <section className="sp-content">
-        <p className="sp-eyebrow">Wallet Cyenoo</p>
-        <h1 className="sp-title">Recharger votre Wallet</h1>
-        <p className="sp-muted">Choisissez l'opérateur Mobile Money de votre pays.</p>
-
-        <form className="sp-form" onSubmit={submit}>
-          <label>
-            Pays
-            <select value={country} onChange={(e) => setCountry(e.target.value as CorridorCountry)}>
-              {CYENOO_CORRIDORS.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
+    <AppShell>
+      <section className="sp-page">
+        <div className="sp-page-head">
           <div>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>Opérateur</span>
-            <OperatorBadgeGrid
-              operators={operators}
-              value={operatorCode}
-              onChange={setOperatorCode}
-            />
-          </div>
-
-          <label>
-            Montant (XOF)
-            <input
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Ex. 5000"
-              required
-            />
-          </label>
-          <label>
-            Numéro Mobile Money
-            <input
-              inputMode="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder={
-                CYENOO_CORRIDORS.find((c) => c.code === country)?.dial + " …" || "+228…"
-              }
-              required
-            />
-          </label>
-          {error && (
-            <p className="sp-form-error" role="alert">
-              {error}
+            <h1 className="sp-title">Recharger mon wallet</h1>
+            <p className="sp-muted" style={{ marginTop: 4 }}>
+              Mobile Money instantané
             </p>
-          )}
-          <button className="safepay-primary cyenoo-primary" type="submit" disabled={busy}>
-            {busy ? "Traitement…" : "Continuer"}
-          </button>
-        </form>
+          </div>
+        </div>
+
+        <section className="sp-section-card">
+          <form className="sp-form" onSubmit={submit}>
+            <label>
+              Pays
+              <select value={country} onChange={(e) => setCountry(e.target.value as CorridorCountry)}>
+                {CYENOO_CORRIDORS.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div>
+              <span style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 4 }}>
+                Opérateur
+              </span>
+              <OperatorBadgeGrid
+                operators={operators}
+                value={operatorCode}
+                onChange={setOperatorCode}
+              />
+            </div>
+
+            <label>
+              Montant (XOF)
+              <input
+                className="tabular-nums"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="Ex. 5000"
+                required
+              />
+            </label>
+
+            <label>
+              Numéro Mobile Money
+              <input
+                inputMode="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={
+                  (CYENOO_CORRIDORS.find((c) => c.code === country)?.dial || "+228") + " …"
+                }
+                required
+              />
+            </label>
+
+            {error && (
+              <p className="sp-form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button className="safepay-primary cyenoo-primary" type="submit" disabled={busy}>
+              <ArrowDownLeft size={18} strokeWidth={2} />
+              <span>{busy ? "Traitement…" : "Recharger"}</span>
+            </button>
+          </form>
+        </section>
       </section>
-    </main>
+    </AppShell>
   );
 }

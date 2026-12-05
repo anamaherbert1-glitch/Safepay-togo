@@ -1,11 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ChevronRight,
+  HelpCircle,
+  Headphones,
+  MessageSquare,
+  Scale,
+  Send,
+  ShieldAlert,
+  Star,
+  User as UserIcon,
+  X,
+} from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
+import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { createClient } from "@/lib/supabase/client";
+import { SAFE_PAY_COUNTRIES } from "@/lib/phone";
 
-type Ticket = { id: string; message: string; status: string; created_at: string; updated_at: string };
-type SupportMessage = { id: string; sender_id: string; sender_type: string; message: string; created_at: string };
+type Ticket = {
+  id: string;
+  message: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type SupportMessage = {
+  id: string;
+  sender_id: string;
+  sender_type: string;
+  message: string;
+  created_at: string;
+};
+
+type ActivePanel = "none" | "new" | "tickets" | "faq" | "legal";
 
 const statusLabel: Record<string, string> = {
   open: "Ouvert",
@@ -15,32 +45,51 @@ const statusLabel: Record<string, string> = {
   closed: "Fermé",
 };
 
+const FAQ_ITEMS = [
+  {
+    q: "Comment fonctionne la protection des fonds Cyenoo ?",
+    a: "Lorsque vous envoyez de l'argent, les fonds sont bloqués en sécurité et ne sont libérés au destinataire que lorsque vous validez la commande.",
+  },
+  {
+    q: "Comment recharger ou retirer vers Mobile Money ?",
+    a: "Utilisez Recharger depuis l'accueil pour créditer votre wallet via Mixx by Yas ou Moov Money, et Retirer depuis votre Wallet.",
+  },
+  {
+    q: "Que faire en cas de retard ou de litige ?",
+    a: "Ouvrez la transaction concernée et appuyez sur le bouton rouge Signaler un problème pour bloquer la libération.",
+  },
+];
+
 export default function SupportPage() {
+  const router = useRouter();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selected, setSelected] = useState<Ticket | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [panel, setPanel] = useState<ActivePanel>("none");
   const [newTicket, setNewTicket] = useState("");
   const [reply, setReply] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [countryCode, setCountryCode] = useState("TG");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function loadTickets() {
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setError("Session expirée. Reconnectez-vous.");
-      setLoading(false);
-      return;
-    }
-    const { data, error: queryError } = await supabase
-      .from("support_tickets")
-      .select("id,message,status,created_at,updated_at")
-      .order("updated_at", { ascending: false });
-    if (queryError) setError(queryError.message);
-    else setTickets((data ?? []) as Ticket[]);
+    const [profRes, ticketsRes] = await Promise.all([
+      supabase.rpc("get_my_profile"),
+      supabase
+        .from("support_tickets")
+        .select("id,message,status,created_at,updated_at")
+        .order("updated_at", { ascending: false }),
+    ]);
+
+    const prof = Array.isArray(profRes.data) ? profRes.data[0] : profRes.data;
+    if (prof?.avatar_url) setAvatarUrl(prof.avatar_url);
+    if (prof?.country) setCountryCode(prof.country);
+
+    if (ticketsRes.error) setError(ticketsRes.error.message);
+    else setTickets((ticketsRes.data ?? []) as Ticket[]);
     setLoading(false);
   }
 
@@ -56,13 +105,13 @@ export default function SupportPage() {
   }
 
   useEffect(() => {
-    loadTickets();
+    void loadTickets();
   }, []);
 
   useEffect(() => {
-    if (selected) loadMessages(selected.id);
+    if (selected) void loadMessages(selected.id);
     else setMessages([]);
-  }, [selected?.id]);
+  }, [selected]);
 
   async function createTicket() {
     const text = newTicket.trim();
@@ -93,6 +142,7 @@ export default function SupportPage() {
       .insert({ ticket_id: ticket.id, sender_id: user.id, sender_type: "user", message: text });
     setNewTicket("");
     await loadTickets();
+    setPanel("tickets");
     setSelected(ticket as Ticket);
     setBusy(false);
   }
@@ -124,76 +174,239 @@ export default function SupportPage() {
     setBusy(false);
   }
 
+  const flag = SAFE_PAY_COUNTRIES.find((c) => c.code === countryCode)?.flag || "🇹🇬";
+
   return (
     <AppShell>
-      <section className="sp-page">
-        <p className="sp-eyebrow">Assistance Cyenoo</p>
-        <h1 className="sp-title">Support</h1>
+      <section className="cy-profile-page">
+        <header className="cy-support-topbar">
+          <button
+            type="button"
+            className="cy-support-avatar-btn"
+            onClick={() => router.push("/profile")}
+            aria-label="Profil"
+          >
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt="" />
+            ) : (
+              <UserIcon size={18} strokeWidth={2.2} />
+            )}
+          </button>
+          <h1>Support &amp; Aide</h1>
+          <span className="cy-support-flag" aria-label={countryCode}>
+            {flag}
+          </span>
+        </header>
 
-        <section className="sp-section-card">
-          <div className="sp-section-head">
-            <h2>Nouvelle demande</h2>
-          </div>
-          <div className="sp-form" style={{ marginTop: 10 }}>
-            <textarea
-              rows={4}
-              value={newTicket}
-              onChange={(e) => setNewTicket(e.target.value)}
-              placeholder="Décrivez votre problème ou votre question…"
-            />
-            <button className="safepay-primary sp-submit" disabled={busy} onClick={createTicket}>
-              {busy ? "Envoi…" : "Contacter Cyenoo"}
-            </button>
-          </div>
-        </section>
+        <div className="cy-menu-list">
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => setPanel((p) => (p === "new" ? "none" : "new"))}
+          >
+            <span className="cy-menu-row-icon">
+              <Headphones size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Contacter le support</strong>
+              <small>Ouvrir une nouvelle demande d&apos;assistance</small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
 
-        {loading ? (
-          <section className="sp-section-card">
-            <p className="sp-muted">Chargement…</p>
-          </section>
-        ) : tickets.length === 0 ? (
-          <section className="sp-section-card sp-empty-list">
-            <strong>Aucun ticket</strong>
-            <span>Vos échanges avec l'équipe Cyenoo apparaîtront ici.</span>
-          </section>
-        ) : (
-          <section className="sp-section-card">
-            <div className="sp-section-head">
-              <h2>Mes demandes</h2>
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => setPanel((p) => (p === "tickets" ? "none" : "tickets"))}
+          >
+            <span className="cy-menu-row-icon green">
+              <MessageSquare size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Mes demandes</strong>
+              <small>
+                {loading
+                  ? "Chargement…"
+                  : tickets.length === 0
+                    ? "Aucun ticket en cours"
+                    : `${tickets.length} échange${tickets.length > 1 ? "s" : ""}`}
+              </small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => setPanel((p) => (p === "faq" ? "none" : "faq"))}
+          >
+            <span className="cy-menu-row-icon">
+              <HelpCircle size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Questions fréquentes</strong>
+              <small>Escrow, Mobile Money et sécurité</small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => router.push("/disputes")}
+          >
+            <span className="cy-menu-row-icon rose">
+              <ShieldAlert size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Litiges &amp; médiation</strong>
+              <small>Suivre un dossier signalé</small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => router.push("/feedback")}
+          >
+            <span className="cy-menu-row-icon amber">
+              <Star size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Donner mon avis</strong>
+              <small>Améliorer l&apos;expérience Cyenoo</small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cy-menu-row"
+            onClick={() => setPanel((p) => (p === "legal" ? "none" : "legal"))}
+            style={{ borderBottom: 0 }}
+          >
+            <span className="cy-menu-row-icon">
+              <Scale size={21} strokeWidth={2} />
+            </span>
+            <span className="cy-menu-row-text">
+              <strong>Mentions légales</strong>
+              <small>Protection des fonds et confidentialité</small>
+            </span>
+            <span className="cy-menu-chevron">
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </span>
+          </button>
+        </div>
+
+        {panel === "new" && (
+          <section className="cy-support-drawer-card">
+            <div className="sp-section-head" style={{ marginBottom: 0 }}>
+              <h2>Nouvelle demande</h2>
+              <button
+                type="button"
+                className="sp-secondary-button"
+                style={{ minHeight: 34, padding: "4px 10px" }}
+                onClick={() => setPanel("none")}
+              >
+                <X size={15} />
+              </button>
             </div>
-            <div className="sp-notification-list">
-              {tickets.map((ticket) => (
-                <button
-                  key={ticket.id}
-                  className={`sp-notification-row${selected?.id === ticket.id ? " read" : ""}`}
-                  onClick={() => setSelected(ticket)}
-                >
-                  <span className="sp-notification-dot" />
-                  <span>
-                    <strong>{ticket.message}</strong>
-                    <small>
-                      {statusLabel[ticket.status] ?? ticket.status} ·{" "}
-                      {new Date(ticket.updated_at).toLocaleString("fr-FR")}
-                    </small>
-                  </span>
-                </button>
-              ))}
+            <div className="sp-form">
+              <textarea
+                rows={3}
+                value={newTicket}
+                onChange={(e) => setNewTicket(e.target.value)}
+                placeholder="Décrivez votre question…"
+              />
+              <button
+                type="button"
+                className="safepay-primary cyenoo-primary"
+                disabled={busy}
+                onClick={() => void createTicket()}
+              >
+                <Send size={17} strokeWidth={2.2} />
+                <span>{busy ? "Envoi…" : "Envoyer au support"}</span>
+              </button>
             </div>
           </section>
         )}
 
-        {selected && (
-          <section className="sp-section-card">
-            <div className="sp-section-head">
-              <h2>Conversation</h2>
-              <button className="sp-secondary-button" onClick={() => setSelected(null)}>
-                Fermer
+        {panel === "tickets" && (
+          <section className="cy-support-drawer-card">
+            <div className="sp-section-head" style={{ marginBottom: 0 }}>
+              <h2>Mes demandes</h2>
+              <button
+                type="button"
+                className="sp-secondary-button"
+                style={{ minHeight: 34, padding: "4px 10px" }}
+                onClick={() => setPanel("none")}
+              >
+                <X size={15} />
               </button>
             </div>
-            <div className="sp-notification-list" style={{ marginTop: 12 }}>
+            {loading ? (
+              <div className="sp-page-loading" style={{ minHeight: 90 }}>
+                <CyenooLoader size={44} />
+              </div>
+            ) : tickets.length === 0 ? (
+              <p className="sp-muted">Aucune demande pour le moment.</p>
+            ) : (
+              <div className="sp-notification-list">
+                {tickets.map((ticket) => (
+                  <button
+                    type="button"
+                    key={ticket.id}
+                    className={`sp-notification-row${selected?.id === ticket.id ? " read" : ""}`}
+                    onClick={() => setSelected(ticket)}
+                  >
+                    <span className="sp-tx-icon">
+                      <MessageSquare size={18} strokeWidth={2} />
+                    </span>
+                    <span>
+                      <strong>{ticket.message}</strong>
+                      <small>
+                        {statusLabel[ticket.status] ?? ticket.status} ·{" "}
+                        {new Date(ticket.updated_at).toLocaleDateString("fr-FR")}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {selected && (
+          <section className="cy-support-drawer-card">
+            <div className="sp-section-head" style={{ marginBottom: 0 }}>
+              <h2>Conversation</h2>
+              <button
+                type="button"
+                className="sp-secondary-button"
+                style={{ minHeight: 34, padding: "4px 10px" }}
+                onClick={() => setSelected(null)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="sp-notification-list">
               {messages.map((message) => (
-                <div key={message.id} className="sp-notification-row" style={{ opacity: 1 }}>
-                  <span className="sp-notification-dot" />
+                <div key={message.id} className="sp-notification-row" style={{ cursor: "default" }}>
+                  <span className="sp-tx-icon">
+                    <MessageSquare size={17} strokeWidth={2} />
+                  </span>
                   <span>
                     <strong>{message.sender_type === "admin" ? "Cyenoo" : "Vous"}</strong>
                     <small>{message.message}</small>
@@ -202,28 +415,76 @@ export default function SupportPage() {
                 </div>
               ))}
             </div>
-            <div className="sp-form" style={{ marginTop: 12 }}>
+            <div className="sp-form">
               <textarea
-                rows={3}
+                rows={2}
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 placeholder="Votre réponse…"
               />
               <button
-                className="safepay-primary sp-submit"
+                type="button"
+                className="safepay-primary cyenoo-primary"
                 disabled={busy || !reply.trim()}
-                onClick={sendReply}
+                onClick={() => void sendReply()}
               >
-                Envoyer
+                <Send size={17} strokeWidth={2.2} />
+                <span>Répondre</span>
               </button>
             </div>
           </section>
         )}
 
+        {panel === "faq" && (
+          <section className="cy-support-drawer-card">
+            <div className="sp-section-head" style={{ marginBottom: 0 }}>
+              <h2>Questions fréquentes</h2>
+              <button
+                type="button"
+                className="sp-secondary-button"
+                style={{ minHeight: 34, padding: "4px 10px" }}
+                onClick={() => setPanel("none")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ display: "grid", gap: 12 }}>
+              {FAQ_ITEMS.map((item) => (
+                <div key={item.q} style={{ borderBottom: "1px solid var(--sp-line)", paddingBottom: 10 }}>
+                  <strong style={{ display: "block", fontSize: 13.5, marginBottom: 4 }}>{item.q}</strong>
+                  <p className="sp-muted">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {panel === "legal" && (
+          <section className="cy-support-drawer-card">
+            <div className="sp-section-head" style={{ marginBottom: 0 }}>
+              <h2>Mentions légales Cyenoo</h2>
+              <button
+                type="button"
+                className="sp-secondary-button"
+                style={{ minHeight: 34, padding: "4px 10px" }}
+                onClick={() => setPanel("none")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p className="sp-muted">
+              Cyenoo protège vos transferts entre expéditeur et destinataire grâce au séquestre
+              numérique et à la validation biométrique obligatoire.
+            </p>
+          </section>
+        )}
+
         {error && (
-          <p className="sp-form-error" role="alert">
-            {error}
-          </p>
+          <div style={{ padding: "0 16px" }}>
+            <p className="sp-form-error" role="alert">
+              {error}
+            </p>
+          </div>
         )}
       </section>
     </AppShell>

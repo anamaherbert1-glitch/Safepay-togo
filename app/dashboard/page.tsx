@@ -1,30 +1,439 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowLeftRight,
+  Bell,
+  CheckCircle2,
+  Clock,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  Plus,
+  Send,
+  User,
+  Wallet,
+} from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
+import { CardLineArtwork } from "@/components/ui/AmbientArtwork";
+import { CyenooLoader } from "@/components/ui/CyenooLoader";
+import { PromoCarousel } from "@/components/ui/PromoCarousel";
 import { createClient } from "@/lib/supabase/client";
-import { useSafePayLanguage } from "@/lib/i18n";
-function TransactionsIcon(){return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h11"/><path d="m14 4 3 3-3 3"/><path d="M18 17H7"/><path d="m10 14-3 3 3 3"/></svg>}
-function WalletIcon(){return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3.5 7.5h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-10a3 3 0 0 1 3-3h10" strokeLinecap="round"/><path d="M17 13h3.5v3H17a1.5 1.5 0 1 1 0-3Z"/></svg>}
-function PlusIcon(){return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8" strokeLinecap="round"/></svg>}
-function ArrowUpIcon(){return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 19V5M7 10l5-5 5 5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-function ArrowDownIcon(){return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M7 14l5 5 5-5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-function MoreIcon(){return <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>}
-function EyeIcon({off=false}:{off?:boolean}){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/>{off?<path d="m4 4 16 16"/>:<circle cx="12" cy="12" r="2.5"/>}</svg>}
-function ProfileMiniIcon(){return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="9" r="2.7"/><path d="M7.2 18c.9-2.6 2.5-3.9 4.8-3.9s3.9 1.3 4.8 3.9"/></svg>}
-function SecurityIcon(){return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 20 6v5c0 5-3.2 8.4-8 10-4.8-1.6-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg>}
-type RecentTransaction={id:string;description:string;amount:number|string;currency:string;status:string;created_at:string};
-const statusLabels:Record<string,string>={pending:"En attente",funded:"Sécurisée",delivered:"Livrée",completed:"Terminée",disputed:"Litige",cancelled:"Annulée"};
-export default function DashboardPage(){
- const router=useRouter(); const {language}=useSafePayLanguage(); const en=language==="en";
- const [wallet,setWallet]=useState<{balance:number;locked_balance:number;currency:string}|null>(null); const [recent,setRecent]=useState<RecentTransaction[]>([]); const [userName,setUserName]=useState(""); const [avatarUrl,setAvatarUrl]=useState(""); const [error,setError]=useState(""); const [loadingRecent,setLoadingRecent]=useState(true); const [balanceVisible,setBalanceVisible]=useState(false); const [biometricBusy,setBiometricBusy]=useState(false); const [selectedActivity,setSelectedActivity]=useState<RecentTransaction|null>(null);
- useEffect(()=>{let active=true;const load=async()=>{const supabase=createClient();const {data:{user},error:userError}=await supabase.auth.getUser();if(!active)return;if(userError||!user){setError(en?"Session expired. Please sign in again.":"Session expirée. Reconnectez-vous.");setLoadingRecent(false);return;}const metadataName=typeof user.user_metadata?.full_name==="string"?user.user_metadata.full_name:"";setUserName(metadataName||"Utilisateur");const [profileResult,walletResult,txResult]=await Promise.all([supabase.rpc("get_my_profile"),supabase.rpc("get_my_wallet"),supabase.from("transactions").select("id,description,amount,currency,status,created_at").order("created_at",{ascending:false}).limit(3)]);if(!active)return;if(!profileResult.error){const profile=Array.isArray(profileResult.data)?profileResult.data[0]:profileResult.data;if(profile){setUserName(profile.full_name||metadataName||"Utilisateur");setAvatarUrl(profile.avatar_url||"")}}if(walletResult.error)setError(walletResult.error.message);else setWallet(walletResult.data);if(txResult.error)setError(txResult.error.message);else setRecent((txResult.data??[])as RecentTransaction[]);setLoadingRecent(false)};load();const onAvatarUpdated=(event:Event)=>{const custom=event as CustomEvent<{url?:string}>;setAvatarUrl(custom.detail?.url||"")};window.addEventListener("safepay-avatar-updated",onAvatarUpdated);return()=>{active=false;window.removeEventListener("safepay-avatar-updated",onAvatarUpdated)}},[en]);
- const money=(value:number,currency:string)=>new Intl.NumberFormat(en?"en-US":"fr-FR",{style:"currency",currency,maximumFractionDigits:0}).format(value); const currency=wallet?.currency||"XOF";
- const modal=selectedActivity?<div className="cyenoo-sheet-backdrop" role="presentation" onClick={()=>setSelectedActivity(null)}><section className="cyenoo-activity-sheet" role="dialog" aria-modal="true" aria-labelledby="activity-sheet-title" onClick={e=>e.stopPropagation()}><div className="cyenoo-sheet-handle"/><div className="cyenoo-sheet-head"><div><span className="cyenoo-sheet-kicker">{en?"ACTIVITY DETAILS":"DÉTAILS DE L’ACTIVITÉ"}</span><h2 id="activity-sheet-title">{selectedActivity.description}</h2></div><button type="button" className="cyenoo-sheet-close" onClick={()=>setSelectedActivity(null)} aria-label={en?"Close":"Fermer"}>×</button></div><div className="cyenoo-sheet-amount">{money(Number(selectedActivity.amount),selectedActivity.currency)}</div><div className="cyenoo-sheet-meta"><span>{en?"Date":"Date"}</span><strong>{new Date(selectedActivity.created_at).toLocaleString(en?"en-US":"fr-FR")}</strong></div><div className="cyenoo-sheet-meta"><span>{en?"Status":"Statut"}</span><strong className={`sp-status sp-status-${selectedActivity.status}`}>{en?({pending:"Pending",funded:"Secured",delivered:"Delivered",completed:"Completed",disputed:"Dispute",cancelled:"Cancelled"}[selectedActivity.status]??selectedActivity.status):(statusLabels[selectedActivity.status]??selectedActivity.status)}</strong></div><button type="button" className="cyenoo-sheet-primary" onClick={()=>router.push(`/transactions/${selectedActivity.id}`)}>{en?"View transaction":"Voir la transaction"} <span>↗</span></button></section></div>:null;
- async function toggleBalance(){setError("");setBiometricBusy(true);try{const supabase=createClient();const auth=supabase.auth as any;if(typeof auth.signInWithPasskey!=="function")throw new Error(en?"Biometric authentication is unavailable.":"La biométrie n'est pas disponible.");const {error:passkeyError}=await auth.signInWithPasskey();if(passkeyError)throw passkeyError;setBalanceVisible(v=>!v);try{sessionStorage.setItem("safepay-biometric-unlocked","1")}catch{}}catch(err){setError(err instanceof Error?err.message:(en?"Biometric verification failed.":"La vérification biométrique a échoué."));}finally{setBiometricBusy(false)}}
- return <AppShell><section className="sp-page"><div className="sp-dashboard-greeting"><div className="sp-dashboard-avatar">{avatarUrl?<img src={avatarUrl} alt={en?"Profile photo":"Photo de profil"} onError={()=>setAvatarUrl("")}/>:<ProfileMiniIcon/>}</div><p className="sp-eyebrow">{en?"Hello":"Bonjour"}{userName?`, ${userName}`:""} 👋</p></div><h1 className="sp-title">{en?"Your money, made simple.":"Votre argent, simplement."}</h1>
- <section className="sp-balance-card" aria-label={en?"Wallet balance":"Solde du portefeuille"}><div className="sp-balance-glow"/><div className="sp-balance-top"><span>{en?"Total balance":"Solde total"}</span><button type="button" className="sp-eye" aria-label={balanceVisible?(en?"Hide balance":"Masquer le solde"):(en?"Show balance":"Afficher le solde")} aria-pressed={balanceVisible} onClick={toggleBalance} disabled={biometricBusy}><EyeIcon off={!balanceVisible}/></button></div><div className="sp-total">{balanceVisible?(wallet?money(Number(wallet.balance)+Number(wallet.locked_balance),currency):"—"):"••••••"}</div><div className="sp-balance-meta"><div><span>{en?"Available balance":"Solde disponible"}</span><strong>{balanceVisible?(wallet?money(Number(wallet.balance),currency):"—"):"••••"}</strong></div><div><span>{en?"Locked funds":"Fonds bloqués"}</span><strong>{balanceVisible?(wallet?money(Number(wallet.locked_balance),currency):"—"):"••••"}</strong></div></div></section>
- <section className="sp-quick-actions" aria-label={en?"Quick actions":"Actions rapides"}><button className="sp-action" onClick={()=>router.push("/wallet")}><span className="sp-action-icon blue"><PlusIcon/></span><span>{en?"Top up":"Recharger"}</span></button><button className="sp-action" onClick={()=>router.push("/transactions/new")}><span className="sp-action-icon green"><ArrowUpIcon/></span><span>{en?"Send":"Envoyer"}</span></button><button className="sp-action" onClick={()=>router.push("/transactions")}><span className="sp-action-icon violet"><ArrowDownIcon/></span><span>{en?"Receive":"Recevoir"}</span></button><button className="sp-action" onClick={()=>router.push("/services")}><span className="sp-action-icon orange"><MoreIcon/></span><span>{en?"More":"Plus"}</span></button></section>
- <section className="sp-section-card"><div className="sp-section-head"><h2>{en?"Recent transactions":"Transactions récentes"}</h2><button className="sp-section-add" type="button" onClick={()=>router.push("/transactions/new")} aria-label={en?"Create a new transaction":"Créer une nouvelle transaction"} title={en?"Create a new transaction":"Créer une nouvelle transaction"}><PlusIcon/></button></div>{loadingRecent?<div className="sp-page-loading" role="status" aria-label={en?"Loading":"Chargement"}><span className="sp-loader" aria-hidden="true"/></div>:recent.length===0?<div className="sp-empty-state"><div className="sp-empty-icon"><WalletIcon/></div><strong>{en?"No transactions":"Aucune transaction"}</strong><span>{en?"Your Cyenoo operations will appear here.":"Vos opérations Cyenoo apparaîtront ici."}</span></div>:<div className="sp-transaction-list">{recent.map(tx=><button className="sp-transaction-row" key={tx.id} onClick={()=>setSelectedActivity(tx)}><span className="sp-tx-icon"><TransactionsIcon/></span><span className="sp-tx-main"><strong>{tx.description}</strong><small>{new Date(tx.created_at).toLocaleString(en?"en-US":"fr-FR")}</small></span><span className="sp-tx-side"><strong>{money(Number(tx.amount),tx.currency)}</strong><small className={`sp-status sp-status-${tx.status}`}>{en?({pending:"Pending",funded:"Secured",delivered:"Delivered",completed:"Completed",disputed:"Dispute",cancelled:"Cancelled"}[tx.status]??tx.status):(statusLabels[tx.status]??tx.status)}</small></span></button>)}</div>}</section>
- {error&&<p className="sp-error" role="alert">{error}</p>}{modal}</section></AppShell>;
+import { useCyenooLanguage } from "@/lib/i18n";
+
+type RecentTransaction = {
+  id: string;
+  description: string;
+  amount: number | string;
+  currency: string;
+  status: string;
+  created_at: string;
+};
+
+const statusLabels: Record<string, string> = {
+  pending: "En attente",
+  funded: "Sécurisée",
+  delivered: "Livrée",
+  completed: "Terminée",
+  disputed: "Litige",
+  cancelled: "Annulée",
+};
+
+const statusLabelsEn: Record<string, string> = {
+  pending: "Pending",
+  funded: "Secured",
+  delivered: "Delivered",
+  completed: "Completed",
+  disputed: "Dispute",
+  cancelled: "Cancelled",
+};
+
+function txTone(status: string) {
+  if (status === "completed" || status === "delivered") return "green";
+  if (status === "pending") return "amber";
+  if (status === "disputed") return "rose";
+  if (status === "cancelled") return "muted";
+  return "";
+}
+
+function TxStatusIcon({ status }: { status: string }) {
+  if (status === "completed" || status === "delivered") {
+    return <CheckCircle2 size={19} strokeWidth={2.2} aria-hidden="true" />;
+  }
+  if (status === "pending") {
+    return <Clock size={19} strokeWidth={2.2} aria-hidden="true" />;
+  }
+  if (status === "disputed") {
+    return <AlertTriangle size={19} strokeWidth={2.2} aria-hidden="true" />;
+  }
+  return <ArrowLeftRight size={19} strokeWidth={2.2} aria-hidden="true" />;
+}
+
+function formatMoney(value: number, currency: string, en: boolean) {
+  const formatted = new Intl.NumberFormat(en ? "en-US" : "fr-FR", {
+    maximumFractionDigits: 0,
+  }).format(Math.round(value || 0));
+  const code = (currency || "XOF").trim().toUpperCase();
+  return code === "XOF" ? `${formatted} FCFA` : `${formatted} ${code}`;
+}
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const { language } = useCyenooLanguage();
+  const en = language === "en";
+
+  const [wallet, setWallet] = useState<{ balance: number; locked_balance: number; currency: string } | null>(null);
+  const [recent, setRecent] = useState<RecentTransaction[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [userName, setUserName] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [error, setError] = useState("");
+  const [loadingRecent, setLoadingRecent] = useState(true);
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<RecentTransaction | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const supabase = createClient();
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (!active) return;
+      if (userError || !user) {
+        setError(en ? "Session expired. Please sign in again." : "Session expirée. Reconnectez-vous.");
+        setLoadingRecent(false);
+        return;
+      }
+
+      const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
+      setUserName(metadataName || (en ? "User" : "Utilisateur"));
+
+      const [profileResult, walletResult, txResult, notifResult] = await Promise.all([
+        supabase.rpc("get_my_profile"),
+        supabase.rpc("get_my_wallet"),
+        supabase
+          .from("transactions")
+          .select("id,description,amount,currency,status,created_at")
+          .order("created_at", { ascending: false })
+          .limit(3),
+        supabase
+          .from("notifications")
+          .select("id,is_read")
+          .eq("is_read", false),
+      ]);
+
+      if (!active) return;
+
+      if (!profileResult.error) {
+        const profile = Array.isArray(profileResult.data) ? profileResult.data[0] : profileResult.data;
+        if (profile) {
+          setUserName(profile.full_name || metadataName || (en ? "User" : "Utilisateur"));
+          setAvatarUrl(profile.avatar_url || "");
+        }
+      }
+      if (walletResult.error) setError(walletResult.error.message);
+      else setWallet(walletResult.data);
+
+      if (txResult.error) setError(txResult.error.message);
+      else setRecent((txResult.data ?? []) as RecentTransaction[]);
+
+      if (!notifResult.error && Array.isArray(notifResult.data)) {
+        setUnreadCount(notifResult.data.length);
+      }
+      setLoadingRecent(false);
+    };
+
+    load();
+    const onAvatarUpdated = (event: Event) => {
+      const custom = event as CustomEvent<{ url?: string }>;
+      setAvatarUrl(custom.detail?.url || "");
+    };
+    window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
+    window.addEventListener("safepay-avatar-updated", onAvatarUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("cyenoo-avatar-updated", onAvatarUpdated);
+      window.removeEventListener("safepay-avatar-updated", onAvatarUpdated);
+    };
+  }, [en]);
+
+  useEffect(() => {
+    if (!selectedTx) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedTx(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedTx]);
+
+  const currency = wallet?.currency || "XOF";
+
+  async function toggleBalance() {
+    setError("");
+    if (balanceVisible) {
+      setBalanceVisible(false);
+      return;
+    }
+    setBiometricBusy(true);
+    try {
+      const supabase = createClient();
+      const auth = supabase.auth as any;
+      if (typeof auth.signInWithPasskey === "function") {
+        const { error: passkeyError } = await auth.signInWithPasskey();
+        if (passkeyError) throw passkeyError;
+      }
+      setBalanceVisible(true);
+      try {
+        sessionStorage.setItem("cyenoo-biometric-unlocked", "1");
+      } catch {}
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : en
+            ? "Biometric verification failed."
+            : "La vérification biométrique a échoué."
+      );
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
+
+  return (
+    <AppShell>
+      <section className="sp-page sp-page-home">
+        <div className="sp-home-topbar">
+          <div className="sp-dashboard-greeting">
+            <div className="sp-dashboard-avatar">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={en ? "Profile photo" : "Photo de profil"} onError={() => setAvatarUrl("")} />
+              ) : (
+                <User size={18} strokeWidth={2.1} aria-hidden="true" />
+              )}
+            </div>
+            <p className="sp-eyebrow" style={{ textTransform: "none", letterSpacing: 0 }}>
+              {en ? "Hello" : "Bonjour"}
+              {userName ? `, ${userName}` : ""}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="sp-notif-top-btn"
+            onClick={() => router.push("/notifications")}
+            aria-label={en ? "Notifications" : "Notifications"}
+            title={en ? "Notifications" : "Notifications"}
+          >
+            <Bell size={20} strokeWidth={2.2} aria-hidden="true" />
+            {unreadCount > 0 && (
+              <span className="sp-notif-badge" aria-label={`${unreadCount} non lues`}>
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <h1 className="sp-title">{en ? "Your money, made simple." : "Votre argent, simplement."}</h1>
+
+        <section className="sp-balance-card" aria-label={en ? "Wallet balance" : "Solde du portefeuille"}>
+          <CardLineArtwork />
+          <div className="sp-balance-top">
+            <span>{en ? "Total balance" : "Solde total"}</span>
+            <button
+              type="button"
+              className="sp-eye"
+              aria-label={balanceVisible ? (en ? "Hide balance" : "Masquer le solde") : en ? "Show balance" : "Afficher le solde"}
+              aria-pressed={balanceVisible}
+              onClick={toggleBalance}
+              disabled={biometricBusy}
+            >
+              {balanceVisible ? <Eye size={19} strokeWidth={2.2} /> : <EyeOff size={19} strokeWidth={2.2} />}
+            </button>
+          </div>
+          <div className="sp-total tabular-nums">
+            {balanceVisible
+              ? wallet
+                ? formatMoney(Number(wallet.balance) + Number(wallet.locked_balance), currency, en)
+                : "—"
+              : "••••••"}
+          </div>
+          <div className="sp-balance-meta">
+            <div>
+              <span>{en ? "Available" : "Disponible"}</span>
+              <strong className="tabular-nums">
+                {balanceVisible ? (wallet ? formatMoney(Number(wallet.balance), currency, en) : "—") : "••••"}
+              </strong>
+            </div>
+            <div>
+              <span>{en ? "In escrow" : "Sécurisé"}</span>
+              <strong className="tabular-nums">
+                {balanceVisible ? (wallet ? formatMoney(Number(wallet.locked_balance), currency, en) : "—") : "••••"}
+              </strong>
+            </div>
+          </div>
+        </section>
+
+        <section className="sp-quick-actions" aria-label={en ? "Quick actions" : "Actions rapides"}>
+          <button type="button" className="sp-action" onClick={() => router.push("/wallet/deposit")}>
+            <span className="sp-action-icon green">
+              <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+            <span>{en ? "Top up" : "Recharger"}</span>
+          </button>
+          <button type="button" className="sp-action" onClick={() => router.push("/transactions/new")}>
+            <span className="sp-action-icon blue">
+              <Send size={21} strokeWidth={2.4} aria-hidden="true" />
+            </span>
+            <span>{en ? "Send" : "Envoyer"}</span>
+          </button>
+          <button type="button" className="sp-action" onClick={() => router.push("/transactions")}>
+            <span className="sp-action-icon violet">
+              <ArrowDownLeft size={24} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+            <span>{en ? "Receive" : "Recevoir"}</span>
+          </button>
+          <button type="button" className="sp-action" onClick={() => router.push("/services")}>
+            <span className="sp-action-icon orange">
+              <LayoutGrid size={21} strokeWidth={2.4} aria-hidden="true" />
+            </span>
+            <span>{en ? "Services" : "Services"}</span>
+          </button>
+        </section>
+
+        <PromoCarousel en={en} />
+
+        <section className="sp-recent-lower" aria-label={en ? "Recent activity" : "Activité récente"}>
+          <div className="sp-section-head">
+            <h2 className="sp-open-heading">{en ? "Recent activity" : "Activité récente"}</h2>
+            <button
+              className="sp-section-add"
+              type="button"
+              onClick={() => router.push("/transactions/new")}
+              aria-label={en ? "New transfer" : "Nouvel envoi"}
+              title={en ? "New transfer" : "Nouvel envoi"}
+            >
+              <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+          </div>
+          {loadingRecent ? (
+            <div className="sp-page-loading" style={{ minHeight: 88 }}>
+              <CyenooLoader size={46} />
+            </div>
+          ) : recent.length === 0 ? (
+            <div className="sp-empty-state">
+              <div className="sp-empty-icon">
+                <Wallet size={22} strokeWidth={2.1} aria-hidden="true" />
+              </div>
+              <strong>{en ? "No activity yet" : "Aucune opération"}</strong>
+              <span>{en ? "Your transfers will appear here." : "Vos envois et réceptions apparaîtront ici."}</span>
+            </div>
+          ) : (
+            <div className="sp-transaction-list">
+              {recent.map((tx) => {
+                const tone = txTone(tx.status);
+                return (
+                  <button
+                    type="button"
+                    className="sp-transaction-row"
+                    key={tx.id}
+                    onClick={() => setSelectedTx(tx)}
+                  >
+                    <span className={`sp-tx-icon${tone ? ` ${tone}` : ""}`}>
+                      <TxStatusIcon status={tx.status} />
+                    </span>
+                    <span className="sp-tx-main">
+                      <strong>{tx.description}</strong>
+                      <small>
+                        {new Date(tx.created_at).toLocaleDateString(en ? "en-US" : "fr-FR", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </small>
+                    </span>
+                    <span className="sp-tx-side">
+                      <strong className="tabular-nums">{formatMoney(Number(tx.amount), tx.currency, en)}</strong>
+                      <small className={`sp-status sp-status-${tx.status}`}>
+                        {en ? (statusLabelsEn[tx.status] ?? tx.status) : (statusLabels[tx.status] ?? tx.status)}
+                      </small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {error && (
+          <p className="sp-error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+
+      {selectedTx && (
+        <div
+          className="sp-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedTx.description}
+          onClick={() => setSelectedTx(null)}
+        >
+          <div className="sp-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sp-sheet-handle" aria-hidden="true" />
+            <div className="sp-sheet-head">
+              <span className={`sp-tx-icon${txTone(selectedTx.status) ? ` ${txTone(selectedTx.status)}` : ""}`}>
+                <TxStatusIcon status={selectedTx.status} />
+              </span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <h3>{selectedTx.description}</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
+                  <span className={`sp-status sp-status-${selectedTx.status}`}>
+                    {en ? (statusLabelsEn[selectedTx.status] ?? selectedTx.status) : (statusLabels[selectedTx.status] ?? selectedTx.status)}
+                  </span>
+                  <small className="sp-muted">
+                    {new Date(selectedTx.created_at).toLocaleDateString(en ? "en-US" : "fr-FR", {
+                      day: "2-digit",
+                      month: "long",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </small>
+                </div>
+              </div>
+            </div>
+
+            <div className="sp-sheet-amount">
+              <span>{en ? "Transaction amount" : "Montant"}</span>
+              <strong className="tabular-nums">{formatMoney(Number(selectedTx.amount), selectedTx.currency, en)}</strong>
+            </div>
+
+            <div className="sp-sheet-actions">
+              <button type="button" className="sp-secondary-button" onClick={() => setSelectedTx(null)}>
+                {en ? "Close" : "Fermer"}
+              </button>
+              <button
+                type="button"
+                className="safepay-primary"
+                onClick={() => {
+                  const targetId = selectedTx.id;
+                  setSelectedTx(null);
+                  router.push(`/transactions/${targetId}`);
+                }}
+              >
+                {en ? "View details" : "Voir les détails"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
 }
