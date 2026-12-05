@@ -113,3 +113,24 @@ export function deletePromoBanner(id: string): PromoBanner[] {
   savePromoBanners(next);
   return next;
 }
+
+export function updatePromoBanner(
+  id: string,
+  patch: Partial<Pick<PromoBanner, "title" | "subtitle" | "image_url" | "href" | "active">>
+): PromoBanner[] {
+  const next = loadPromoBanners(false).map((b) => (b.id === id ? { ...b, ...patch } : b));
+  savePromoBanners(next);
+  return next;
+}
+
+export function movePromoBanner(id: string, direction: "up" | "down"): PromoBanner[] {
+  const list = [...loadPromoBanners(false)];
+  const idx = list.findIndex((b) => b.id === id);
+  if (idx < 0) return list;
+  const swapWith = direction === "up" ? idx - 1 : idx + 1;
+  if (swapWith < 0 || swapWith >= list.length) return list;
+  [list[idx], list[swapWith]] = [list[swapWith], list[idx]];
+  const reordered = list.map((b, i) => ({ ...b, sort_order: i + 1 }));
+  savePromoBanners(reordered);
+  return reordered;
+}

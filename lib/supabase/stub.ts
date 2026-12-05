@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-const STORE_KEY = "cyenoo-test-mode-store-v1";
+export const STORE_KEY = "cyenoo-test-mode-store-v1";
+export const CYENOO_STORE_EVENT = "cyenoo-store-updated";
 
 type Row = Record<string, any>;
 
@@ -71,6 +72,9 @@ type TestStore = {
   fee_settings: Row;
   providers: Row[];
   methods: Row[];
+  extra_users: Row[];
+  withdrawals: Row[];
+  audit_logs: Row[];
 };
 
 const listeners = new Set<(event: string, session: any) => void>();
@@ -385,6 +389,60 @@ function defaultStore(): TestStore {
         active: true,
       },
     ],
+    extra_users: [
+      {
+        id: "u-demo-2",
+        full_name: "Kofi Mensah",
+        email: null,
+        phone: "+22890112233",
+        country: "TG",
+        role: "user",
+        phone_verified: true,
+        kyc_status: "verified",
+        created_at: nowIso(-7),
+        is_active: true,
+        is_admin: false,
+        wallet_balance: 84500,
+        locked_balance: 15000,
+      },
+      {
+        id: "u-demo-3",
+        full_name: "Amina Diallo",
+        email: null,
+        phone: "+22997112244",
+        country: "BJ",
+        role: "user",
+        phone_verified: true,
+        kyc_status: "pending",
+        created_at: nowIso(-3),
+        is_active: true,
+        is_admin: false,
+        wallet_balance: 42000,
+        locked_balance: 0,
+      },
+    ],
+    withdrawals: [
+      {
+        id: "wd-demo-1",
+        wallet_id: walletId,
+        user_name: "Utilisateur Test",
+        phone: "+22890000000",
+        provider: "Mixx by Yas",
+        amount: 15000,
+        currency: "XOF",
+        status: "pending",
+        created_at: nowIso(0),
+      },
+    ],
+    audit_logs: [
+      {
+        id: uuid(),
+        action: "system_initialized",
+        actor: "Cyenoo Studio",
+        details: "Initialisation de l'espace de contrôle créateur",
+        created_at: nowIso(-1),
+      },
+    ],
   };
 }
 
@@ -399,10 +457,25 @@ function loadStore(): TestStore {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as TestStore;
+      let changed = false;
       if (parsed?.security?.pin_hash === "1234") {
         parsed.security.pin_hash = "123456";
-        saveStore(parsed);
+        changed = true;
       }
+      const fallback = defaultStore();
+      if (!Array.isArray(parsed.extra_users)) {
+        parsed.extra_users = fallback.extra_users;
+        changed = true;
+      }
+      if (!Array.isArray(parsed.withdrawals)) {
+        parsed.withdrawals = fallback.withdrawals;
+        changed = true;
+      }
+      if (!Array.isArray(parsed.audit_logs)) {
+        parsed.audit_logs = fallback.audit_logs;
+        changed = true;
+      }
+      if (changed) saveStore(parsed);
       return parsed;
     }
   } catch {
@@ -418,9 +491,28 @@ function saveStore(store: TestStore) {
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(STORE_KEY, JSON.stringify(store));
+      window.dispatchEvent(new CustomEvent(CYENOO_STORE_EVENT));
     } catch {
       // ignore storage quota errors
     }
+  }
+}
+
+function isFlagEnabled(store: TestStore, key: string, defaultValue = true): boolean {
+  const row = store.feature_flags.find((f) => f.key === key);
+  return row ? Boolean(row.enabled) : defaultValue;
+}
+
+function pushAudit(store: TestStore, action: string, details: string, actor = "Créateur Cyenoo") {
+  store.audit_logs.unshift({
+    id: uuid(),
+    action,
+    actor,
+    details,
+    created_at: nowIso(0),
+  });
+  if (store.audit_logs.length > 100) {
+    store.audit_logs = store.audit_logs.slice(0, 100);
   }
 }
 
@@ -458,6 +550,10 @@ function calcFees(amount: number, settings: Row) {
     provider_revenue: 0,
     safepay_revenue: safepayFee,
     fee_payer: payer,
+    commission_percent: pct,
+    commission_fixed: fixed,
+    minimum_fee: minFee,
+    maximum_fee: maxFee,
     payment_method: "Wallet / Mobile Money",
   };
 }
@@ -932,6 +1028,15 @@ export function createStubSupabaseClient(): SupabaseClient {
           return { data: calcFees(Number(args.p_amount || 0), store.fee_settings), error: null };
 
         case "create_cyenoo_transaction": {
+          if (isFlagEnabled(store, "maintenance_mode", false)) {
+            return { data: null, error: { message: "Plateforme en maintenance temporaire." } };
+          }
+          if (!isFlagEnabled(store, "transfers_enabled", true)) {
+            return { data: null, error: { message: "Les transferts sont temporairement désactivés." } };
+          }
+          if (store.account && store.account.is_active === false) {
+            return { data: null, error: { message: "Votre compte est temporairement suspendu." } };
+          }
           const amount = Number(args.p_amount || 0);
           const fees = calcFees(amount, store.fee_settings);
           const id = uuid();
@@ -1039,77 +1144,279 @@ export function createStubSupabaseClient(): SupabaseClient {
         }
 
         // ---- Admin RPCs ----
-        case "admin_dashboard_stats":
+        case "admin_dashboard_stats": {
+          const allUsersCount = (store.profile ? 1 : 0) + store.extra_users.length;
           return {
             data: {
-              users_count: store.profile ? 12 : 11,
-              total_users: store.profile ? 12 : 11,
-              wallets_count: 12,
+              users_count: allUsersCount,
+              total_users: allUsersCount,
+              wallets_count: allUsersCount,
               transactions_count: store.transactions.length,
               total_transactions: store.transactions.length,
-              open_disputes: store.disputes.filter((d) => d.status === "open").length,
-              pending_withdrawals: 1,
+              open_disputes: store.disputes.filter((d) => d.status === "open" || d.status === "under_review").length,
+              open_tickets: store.support_tickets.filter((t) => t.status === "open" || t.status === "in_progress").length,
+              pending_withdrawals: store.withdrawals.filter((w) => w.status === "pending").length,
               volume_total: store.transactions.reduce((a, t) => a + Number(t.amount || 0), 0),
               fees_total: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
               commissions_total: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
+              escrow_locked: store.wallet.locked_balance,
+              wallet_balance: store.wallet.balance,
             },
             error: null,
           };
+        }
 
         case "admin_overview_timeseries":
         case "admin_analytics_timeseries":
           return { data: makeTimeseries(args.p_days || 14), error: null };
 
-        case "admin_financial_analytics":
+        case "admin_financial_analytics": {
+          const txVol = store.transactions.reduce((a, t) => a + Number(t.amount || 0), 0);
+          const fees = store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0);
+          const refunded = store.transactions
+            .filter((t) => t.status === "cancelled" || t.funding_status === "refunded")
+            .reduce((a, t) => a + Number(t.amount || 0), 0);
+          const disputed = store.transactions
+            .filter((t) => t.status === "disputed")
+            .reduce((a, t) => a + Number(t.amount || 0), 0);
           return {
             data: {
-              transaction_volume: store.transactions.reduce((a, t) => a + Number(t.amount || 0), 0),
-              safepay_revenue: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
-              provider_fees: 350,
+              transaction_volume: txVol,
+              safepay_revenue: fees,
+              provider_fees: Math.round(fees * 0.25),
               payout_fees: 200,
-              buyer_fees: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
+              buyer_fees: fees,
               seller_fees: 0,
-              refunds: 0,
-              disputed_amount: store.disputes.length * 25000,
+              refunds: refunded,
+              disputed_amount: disputed,
               escrow_locked: store.wallet.locked_balance,
-              by_provider: [{ provider: "CinetPay", volume: 65000, safepay_revenue: 1300, provider_revenue: 350 }],
+              by_provider: [{ provider: "CinetPay / Mobile Money", volume: txVol, safepay_revenue: fees, provider_revenue: Math.round(fees * 0.25) }],
               by_day: makeTimeseries(14),
             },
             error: null,
           };
+        }
 
-        case "admin_revenue_summary":
+        case "admin_revenue_summary": {
+          const fees = store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0);
           return {
-            data: { available: 18500, pending: 1500, withdrawn: 10000, reversed: 0, total: 30000, currency: "XOF" },
+            data: {
+              available: Math.max(0, fees + 17200),
+              pending: store.withdrawals.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount || 0), 0),
+              withdrawn: 10000,
+              reversed: 0,
+              total: fees + 27200,
+              currency: "XOF",
+            },
             error: null,
           };
+        }
 
         case "admin_revenue_withdrawals":
         case "admin_list_revenue_withdrawals":
           return { data: { items: [] }, error: null };
 
         case "admin_list_users": {
-          const items = [
-            ...(store.profile ? [{ ...store.profile, email: null, is_active: true, is_admin: true }] : []),
-            {
-              id: "u-demo-2",
-              full_name: "Kofi Mensah",
-              email: null,
-              phone: "+22890112233",
-              country: "TG",
-              role: "user",
-              phone_verified: true,
-              kyc_status: "verified",
-              created_at: nowIso(-7),
-              is_active: true,
-              is_admin: false,
-            },
-          ];
-          return { data: { items, total: items.length, limit: 25, offset: 0, has_more: false }, error: null };
+          const activeUser = store.profile
+            ? [
+                {
+                  ...store.profile,
+                  email: null,
+                  is_active: store.account?.is_active ?? true,
+                  is_admin: false,
+                  is_primary_session: true,
+                  wallet_balance: store.wallet.balance,
+                  locked_balance: store.wallet.locked_balance,
+                },
+              ]
+            : [
+                {
+                  id: "11111111-1111-4111-8111-111111111111",
+                  full_name: "Utilisateur Principal (Test)",
+                  email: null,
+                  phone: "+22890000000",
+                  country: "TG",
+                  role: "user",
+                  phone_verified: true,
+                  kyc_status: "verified",
+                  created_at: nowIso(-10),
+                  is_active: store.account?.is_active ?? true,
+                  is_admin: false,
+                  is_primary_session: true,
+                  wallet_balance: store.wallet.balance,
+                  locked_balance: store.wallet.locked_balance,
+                },
+              ];
+          const items = [...activeUser, ...store.extra_users];
+          return { data: { items, total: items.length, limit: 50, offset: 0, has_more: false }, error: null };
+        }
+
+        case "admin_set_account_status": {
+          const targetId = String(args.p_user_id || "");
+          const nextActive = Boolean(args.p_is_active);
+          if (targetId === store.profile?.id || targetId === "11111111-1111-4111-8111-111111111111") {
+            if (store.account) store.account.is_active = nextActive;
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: nextActive ? "Compte réactivé" : "Compte suspendu",
+              message: nextActive
+                ? "Votre compte Cyenoo est de nouveau actif."
+                : "Votre compte a été temporairement suspendu par l'administration.",
+              is_read: false,
+              created_at: nowIso(0),
+            });
+          } else {
+            const extra = store.extra_users.find((u) => u.id === targetId);
+            if (extra) extra.is_active = nextActive;
+          }
+          pushAudit(store, "account_status_changed", `Utilisateur ${targetId} → ${nextActive ? "actif" : "suspendu"}`);
+          saveStore(store);
+          return { data: true, error: null };
+        }
+
+        case "admin_set_kyc_status": {
+          const targetId = String(args.p_user_id || "");
+          const nextKyc = String(args.p_kyc_status || "verified");
+          if (store.profile && (targetId === store.profile.id || targetId === "11111111-1111-4111-8111-111111111111")) {
+            store.profile.kyc_status = nextKyc;
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Statut de vérification mis à jour",
+              message: `Votre vérification d'identité est maintenant : ${nextKyc}.`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+          } else {
+            const extra = store.extra_users.find((u) => u.id === targetId);
+            if (extra) extra.kyc_status = nextKyc;
+          }
+          pushAudit(store, "kyc_updated", `KYC utilisateur ${targetId} → ${nextKyc}`);
+          saveStore(store);
+          return { data: true, error: null };
+        }
+
+        case "admin_adjust_wallet": {
+          const targetId = String(args.p_user_id || "");
+          const delta = Number(args.p_amount || 0);
+          const reason = String(args.p_reason || "Ajustement administrateur");
+          if (!Number.isFinite(delta) || delta === 0) {
+            return { data: null, error: { message: "Montant invalide." } };
+          }
+          if (!targetId || targetId === store.profile?.id || targetId === "11111111-1111-4111-8111-111111111111") {
+            const before = store.wallet.balance;
+            const nextBal = Math.max(0, before + delta);
+            store.wallet.balance = nextBal;
+            store.wallet.updated_at = nowIso(0);
+            store.wallet_ledger.unshift({
+              id: uuid(),
+              wallet_id: store.wallet.id,
+              entry_type: delta >= 0 ? "admin_credit" : "admin_debit",
+              amount: Math.abs(delta),
+              balance_before: before,
+              balance_after: nextBal,
+              locked_before: store.wallet.locked_balance,
+              locked_after: store.wallet.locked_balance,
+              description: reason,
+              created_at: nowIso(0),
+            });
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: delta >= 0 ? "Wallet crédité" : "Ajustement de solde",
+              message: `${delta >= 0 ? "+" : "-"}${Math.abs(delta).toLocaleString("fr-FR")} FCFA · ${reason}`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+          } else {
+            const extra = store.extra_users.find((u) => u.id === targetId);
+            if (extra) {
+              extra.wallet_balance = Math.max(0, Number(extra.wallet_balance || 0) + delta);
+            }
+          }
+          pushAudit(store, "wallet_adjusted", `${delta >= 0 ? "+" : ""}${delta} FCFA (${reason})`);
+          saveStore(store);
+          return { data: true, error: null };
         }
 
         case "admin_list_transactions":
           return { data: { items: store.transactions }, error: null };
+
+        case "admin_transaction_action": {
+          const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
+          if (!tx) return { data: null, error: { message: "Transaction introuvable." } };
+          const action = String(args.p_action || "");
+          const prev = tx.status;
+          const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
+
+          if (action === "completed" || action === "release") {
+            tx.status = "completed";
+            tx.funding_status = "released";
+            tx.updated_at = nowIso(0);
+            if (store.wallet.locked_balance >= escrow) {
+              store.wallet.locked_balance -= escrow;
+            }
+            store.transaction_status_history.push({
+              id: uuid(),
+              transaction_id: tx.id,
+              from_status: prev,
+              to_status: "completed",
+              reason: "Fonds libérés par le créateur",
+              created_at: nowIso(0),
+            });
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Transaction libérée",
+              message: `Les fonds de « ${tx.description} » (${escrow.toLocaleString("fr-FR")} FCFA) ont été libérés.`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+            pushAudit(store, "tx_admin_released", `Transaction ${tx.description} libérée (${escrow} FCFA)`);
+          } else if (action === "cancelled" || action === "refund") {
+            tx.status = "cancelled";
+            tx.funding_status = "refunded";
+            tx.updated_at = nowIso(0);
+            const before = store.wallet.balance;
+            const lockedBefore = store.wallet.locked_balance;
+            if (lockedBefore >= escrow) {
+              store.wallet.locked_balance -= escrow;
+              store.wallet.balance += escrow;
+              store.wallet_ledger.unshift({
+                id: uuid(),
+                wallet_id: store.wallet.id,
+                entry_type: "refund",
+                amount: escrow,
+                balance_before: before,
+                balance_after: store.wallet.balance,
+                locked_before: lockedBefore,
+                locked_after: store.wallet.locked_balance,
+                description: `Remboursement admin — ${tx.description}`,
+                created_at: nowIso(0),
+              });
+            }
+            store.transaction_status_history.push({
+              id: uuid(),
+              transaction_id: tx.id,
+              from_status: prev,
+              to_status: "cancelled",
+              reason: "Annulée et remboursée par le créateur",
+              created_at: nowIso(0),
+            });
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Transaction remboursée",
+              message: `${escrow.toLocaleString("fr-FR")} FCFA ont été recrédités suite à l'annulation de « ${tx.description} ».`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+            pushAudit(store, "tx_admin_refunded", `Transaction ${tx.description} annulée & remboursée`);
+          }
+          saveStore(store);
+          return { data: true, error: null };
+        }
 
         case "admin_list_wallets":
           return { data: { items: [store.wallet] }, error: null };
@@ -1121,7 +1428,54 @@ export function createStubSupabaseClient(): SupabaseClient {
           return { data: { items: store.wallet_ledger.filter((l) => l.entry_type === "deposit") }, error: null };
 
         case "admin_list_withdrawals":
-          return { data: { items: store.wallet_ledger.filter((l) => l.entry_type?.startsWith("withdrawal")) }, error: null };
+          return { data: { items: store.withdrawals }, error: null };
+
+        case "admin_update_withdrawal_status": {
+          const wd = store.withdrawals.find((w) => w.id === args.p_withdrawal_id);
+          if (!wd) return { data: null, error: { message: "Retrait introuvable." } };
+          const nextStatus = String(args.p_status || "completed");
+          const prev = wd.status;
+          wd.status = nextStatus;
+          wd.updated_at = nowIso(0);
+
+          if ((nextStatus === "failed" || nextStatus === "cancelled") && prev === "pending") {
+            const before = store.wallet.balance;
+            const refund = Number(wd.amount || 0);
+            store.wallet.balance += refund;
+            store.wallet_ledger.unshift({
+              id: uuid(),
+              wallet_id: store.wallet.id,
+              entry_type: "withdrawal_refund",
+              amount: refund,
+              balance_before: before,
+              balance_after: store.wallet.balance,
+              locked_before: store.wallet.locked_balance,
+              locked_after: store.wallet.locked_balance,
+              description: `Retrait refusé / recrédité (${wd.provider})`,
+              created_at: nowIso(0),
+            });
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Retrait annulé",
+              message: `${refund.toLocaleString("fr-FR")} FCFA ont été recrédités sur votre wallet.`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+          } else if (nextStatus === "completed") {
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Retrait validé",
+              message: `Votre retrait de ${Number(wd.amount).toLocaleString("fr-FR")} FCFA via ${wd.provider} est envoyé.`,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+          }
+          pushAudit(store, "withdrawal_updated", `Retrait ${wd.id} (${wd.amount} FCFA) → ${nextStatus}`);
+          saveStore(store);
+          return { data: true, error: null };
+        }
 
         case "admin_list_disputes":
           return { data: { items: store.disputes }, error: null };
@@ -1136,6 +1490,7 @@ export function createStubSupabaseClient(): SupabaseClient {
         }
 
         case "admin_send_support_message": {
+          const ticket = store.support_tickets.find((t) => t.id === args.p_ticket_id);
           store.support_messages.push({
             id: uuid(),
             ticket_id: args.p_ticket_id,
@@ -1144,7 +1499,31 @@ export function createStubSupabaseClient(): SupabaseClient {
             message: args.p_message,
             created_at: nowIso(0),
           });
+          if (ticket) {
+            ticket.updated_at = nowIso(0);
+            if (ticket.status === "open") ticket.status = "in_progress";
+          }
+          store.notifications.unshift({
+            id: uuid(),
+            user_id: userId,
+            title: "Réponse du support Cyenoo",
+            message: String(args.p_message || "").slice(0, 120),
+            is_read: false,
+            created_at: nowIso(0),
+          });
+          pushAudit(store, "support_replied", `Réponse envoyée au ticket ${args.p_ticket_id}`);
           saveStore(store);
+          return { data: true, error: null };
+        }
+
+        case "admin_update_support_status": {
+          const ticket = store.support_tickets.find((t) => t.id === args.p_ticket_id);
+          if (ticket) {
+            ticket.status = String(args.p_status || "resolved");
+            ticket.updated_at = nowIso(0);
+            pushAudit(store, "support_status_updated", `Ticket ${ticket.id} → ${ticket.status}`);
+            saveStore(store);
+          }
           return { data: true, error: null };
         }
 
@@ -1157,24 +1536,100 @@ export function createStubSupabaseClient(): SupabaseClient {
         case "admin_resolve_dispute": {
           const d = store.disputes.find((x) => x.id === args.p_dispute_id);
           if (d) {
-            d.status = args.p_resolution_action === "release_seller" ? "resolved_seller" : "resolved_buyer";
-            d.resolution = args.p_resolution;
+            const releaseSeller = args.p_resolution_action === "release_seller";
+            d.status = releaseSeller ? "resolved_seller" : "resolved_buyer";
+            d.resolution = args.p_resolution || (releaseSeller ? "Fonds libérés au destinataire" : "Remboursé à l'expéditeur");
+            const tx = store.transactions.find((t) => t.id === d.transaction_id);
+            if (tx) {
+              const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
+              const prev = tx.status;
+              if (releaseSeller) {
+                tx.status = "completed";
+                tx.funding_status = "released";
+                if (store.wallet.locked_balance >= escrow) store.wallet.locked_balance -= escrow;
+              } else {
+                tx.status = "cancelled";
+                tx.funding_status = "refunded";
+                if (store.wallet.locked_balance >= escrow) {
+                  const before = store.wallet.balance;
+                  const lockedBefore = store.wallet.locked_balance;
+                  store.wallet.locked_balance -= escrow;
+                  store.wallet.balance += escrow;
+                  store.wallet_ledger.unshift({
+                    id: uuid(),
+                    wallet_id: store.wallet.id,
+                    entry_type: "refund",
+                    amount: escrow,
+                    balance_before: before,
+                    balance_after: store.wallet.balance,
+                    locked_before: lockedBefore,
+                    locked_after: store.wallet.locked_balance,
+                    description: `Litige résolu — ${tx.description}`,
+                    created_at: nowIso(0),
+                  });
+                }
+              }
+              tx.updated_at = nowIso(0);
+              store.transaction_status_history.push({
+                id: uuid(),
+                transaction_id: tx.id,
+                from_status: prev,
+                to_status: tx.status,
+                reason: d.resolution,
+                created_at: nowIso(0),
+              });
+            }
+            store.notifications.unshift({
+              id: uuid(),
+              user_id: userId,
+              title: "Litige clôturé",
+              message: d.resolution,
+              is_read: false,
+              created_at: nowIso(0),
+            });
+            pushAudit(store, "dispute_resolved", `Litige ${d.id} → ${d.status} (${d.resolution})`);
           }
           saveStore(store);
           return { data: true, error: null };
         }
 
+        case "admin_list_notifications":
+          return { data: { items: store.notifications }, error: null };
+
+        case "admin_send_notification": {
+          const title = String(args.p_title || "Information Cyenoo").trim();
+          const message = String(args.p_message || "").trim();
+          if (!title || !message) {
+            return { data: null, error: { message: "Titre et message requis." } };
+          }
+          const notif = {
+            id: uuid(),
+            user_id: args.p_user_id || userId,
+            title,
+            message,
+            is_read: false,
+            created_at: nowIso(0),
+          };
+          store.notifications.unshift(notif);
+          pushAudit(store, "notification_sent", `${title} : ${message}`);
+          saveStore(store);
+          return { data: notif, error: null };
+        }
+
         case "admin_list_admin_users":
-          return { data: [{ user_id: userId, name: store.profile?.full_name || "Admin Test", phone: store.profile?.phone || "+22890000000", role: "super_admin" }], error: null };
+          return {
+            data: [{ user_id: userId, name: "Créateur Cyenoo", phone: store.profile?.phone || "+22890000000", role: "creator" }],
+            error: null,
+          };
 
         case "admin_list_audit_logs":
-          return { data: { items: [{ id: uuid(), action: "test_mode_boot", actor: "Admin Test", created_at: nowIso(0) }] }, error: null };
+          return { data: { items: store.audit_logs }, error: null };
 
         case "admin_list_platform_fees":
           return { data: { items: getTableRows(store, "platform_fees") }, error: null };
 
         case "admin_list_revenue_ledger":
-          return { data: { items: [] }, error: null };
+          return { data: { items: store.wallet_ledger }, error: null };
 
         case "admin_list_payment_providers":
           return {
@@ -1189,6 +1644,7 @@ export function createStubSupabaseClient(): SupabaseClient {
           const f = store.feature_flags.find((x) => x.key === args.p_key);
           if (f) f.enabled = !!args.p_enabled;
           else store.feature_flags.push({ key: args.p_key, enabled: !!args.p_enabled });
+          pushAudit(store, "feature_flag_updated", `${args.p_key} → ${args.p_enabled ? "activé" : "désactivé"}`);
           saveStore(store);
           return { data: true, error: null };
         }
@@ -1203,6 +1659,11 @@ export function createStubSupabaseClient(): SupabaseClient {
             maximum_fee: args.p_maximum_fee ?? null,
             version: Number(store.fee_settings.version || 1) + 1,
           };
+          pushAudit(
+            store,
+            "fee_settings_updated",
+            `Commission ${store.fee_settings.commission_percent}% + ${store.fee_settings.commission_fixed} FCFA (min ${store.fee_settings.minimum_fee} FCFA)`
+          );
           saveStore(store);
           return { data: store.fee_settings, error: null };
 
@@ -1216,7 +1677,7 @@ export function createStubSupabaseClient(): SupabaseClient {
               admin_rpc_anon_execute_count: 0,
               admin_rpc_authenticated_execute_count: 14,
               sensitive_tables_rls: { wallets: true, transactions: true, wallet_ledger: true },
-              note: "Mode test local actif (sans base Supabase connectée).",
+              note: "Mode test local actif — Espace créateur isolé et synchronisé.",
             },
             error: null,
           };
@@ -1238,6 +1699,15 @@ export function createStubSupabaseClient(): SupabaseClient {
         const userId = store.session?.user.id || "11111111-1111-4111-8111-111111111111";
 
         if (name === "cinetpay-deposit") {
+          if (isFlagEnabled(store, "maintenance_mode", false)) {
+            return { data: { success: false, message: "Plateforme en maintenance temporaire." }, error: null };
+          }
+          if (!isFlagEnabled(store, "deposits_enabled", true)) {
+            return { data: { success: false, message: "Les recharges sont temporairement désactivées." }, error: null };
+          }
+          if (store.account && store.account.is_active === false) {
+            return { data: { success: false, message: "Compte suspendu." }, error: null };
+          }
           const amount = Number(body.amount || 0);
           if (body.transaction_id) {
             const tx = store.transactions.find((t) => t.id === body.transaction_id);
@@ -1283,6 +1753,15 @@ export function createStubSupabaseClient(): SupabaseClient {
         }
 
         if (name === "cinetpay-withdraw") {
+          if (isFlagEnabled(store, "maintenance_mode", false)) {
+            return { data: { success: false, message: "Plateforme en maintenance temporaire." }, error: null };
+          }
+          if (!isFlagEnabled(store, "withdrawals_enabled", true)) {
+            return { data: { success: false, message: "Les retraits sont temporairement désactivés." }, error: null };
+          }
+          if (store.account && store.account.is_active === false) {
+            return { data: { success: false, message: "Compte suspendu." }, error: null };
+          }
           const amount = Number(body.amount || 0);
           if (amount > store.wallet.balance) {
             return { data: { success: false, message: "Solde disponible insuffisant." }, error: null };
@@ -1301,6 +1780,17 @@ export function createStubSupabaseClient(): SupabaseClient {
             description: `Retrait ${body.provider || "Mobile Money"} (mode test)`,
             created_at: nowIso(0),
           });
+          store.withdrawals.unshift({
+            id: uuid(),
+            wallet_id: store.wallet.id,
+            user_name: store.profile?.full_name || "Utilisateur Test",
+            phone: body.phone || store.profile?.phone || "+22890000000",
+            provider: body.provider || "Mobile Money",
+            amount,
+            currency: "XOF",
+            status: "completed",
+            created_at: nowIso(0),
+          });
           store.notifications.unshift({
             id: uuid(),
             user_id: userId,
@@ -1314,9 +1804,15 @@ export function createStubSupabaseClient(): SupabaseClient {
         }
 
         if (name === "transaction-action") {
+          if (isFlagEnabled(store, "maintenance_mode", false)) {
+            return { data: null, error: { message: "Plateforme en maintenance temporaire." } };
+          }
           const tx = store.transactions.find((t) => t.id === body.transaction_id);
           if (!tx) return { data: null, error: { message: "Transaction introuvable." } };
           const action = String(body.action || "");
+          if (action === "open_dispute" && !isFlagEnabled(store, "disputes_enabled", true)) {
+            return { data: null, error: { message: "L'ouverture de litige est temporairement désactivée." } };
+          }
           const prev = tx.status;
 
           if (action === "open_dispute") {

@@ -35,8 +35,13 @@ export default function NewTransactionPage() {
   const [showOptions, setShowOptions] = useState(false);
   const [deliveryDelay, setDeliveryDelay] = useState("");
   const [conditions, setConditions] = useState("");
-  const [feeRate, setFeeRate] = useState(0.02);
-  const [feeMin, setFeeMin] = useState(100);
+  const [feeConfig, setFeeConfig] = useState({
+    percent: 2,
+    fixed: 0,
+    min: 100,
+    max: null as number | null,
+    payer: "buyer" as "buyer" | "seller" | "split",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,32 +49,54 @@ export default function NewTransactionPage() {
 
   useEffect(() => {
     let active = true;
-    const s = createClient();
-    Promise.all([
-      s.rpc("get_my_profile"),
-      s.rpc("calculate_transaction_fees", {
-        p_amount: 10000,
-        p_currency: "XOF",
-        p_provider_id: null,
-        p_payment_method_id: null,
-      }),
-    ])
-      .then(([profileRes, feeRes]) => {
-        if (!active) return;
-        const profile = Array.isArray(profileRes.data) ? profileRes.data[0] : profileRes.data;
-        const code = profile?.country || profile?.country_code || null;
-        if (code) setCorridor(corridorFromCountryCode(String(code)));
-        const sample = feeRes.data as { safepay_fee?: number } | null;
-        if (sample && typeof sample.safepay_fee === "number" && sample.safepay_fee > 0) {
-          setFeeRate(sample.safepay_fee / 10000);
-          setFeeMin(100);
-        }
-      })
-      .catch(() => {});
+    const syncData = () => {
+      const s = createClient();
+      Promise.all([
+        s.rpc("get_my_profile"),
+        s.rpc("calculate_transaction_fees", {
+          p_amount: 10000,
+          p_currency: "XOF",
+          p_provider_id: null,
+          p_payment_method_id: null,
+        }),
+      ])
+        .then(([profileRes, feeRes]) => {
+          if (!active) return;
+          const profile = Array.isArray(profileRes.data) ? profileRes.data[0] : profileRes.data;
+          const code = profile?.country || profile?.country_code || null;
+          if (code) setCorridor(corridorFromCountryCode(String(code)));
+          const sample = feeRes.data as {
+            commission_percent?: number;
+            commission_fixed?: number;
+            minimum_fee?: number;
+            maximum_fee?: number | null;
+            fee_payer?: "buyer" | "seller" | "split";
+          } | null;
+          if (sample) {
+            setFeeConfig({
+              percent: Number(sample.commission_percent ?? 2),
+              fixed: Number(sample.commission_fixed ?? 0),
+              min: Number(sample.minimum_fee ?? 100),
+              max: sample.maximum_fee != null ? Number(sample.maximum_fee) : null,
+              payer: sample.fee_payer || "buyer",
+            });
+          }
+        })
+        .catch(() => {});
+    };
 
+    syncData();
+    const onStore = () => syncData();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "cyenoo-test-mode-store-v1") syncData();
+    };
+    window.addEventListener("cyenoo-store-updated", onStore);
+    window.addEventListener("storage", onStorage);
     router.prefetch("/transactions");
     return () => {
       active = false;
+      window.removeEventListener("cyenoo-store-updated", onStore);
+      window.removeEventListener("storage", onStorage);
     };
   }, [router]);
 
@@ -79,13 +106,17 @@ export default function NewTransactionPage() {
     }
   }, [operators, recipientOperator]);
 
-  // Synchronous zero-latency total computation
+  // Synchronous zero-latency total computation synced with Creator Admin fee settings
   const buyerTotal = useMemo(() => {
     const n = Number(amount);
     if (!Number.isFinite(n) || n <= 0) return null;
-    const fee = Math.max(feeMin, Math.round(n * feeRate));
-    return n + fee;
-  }, [amount, feeMin, feeRate]);
+    let fee = Math.round((n * feeConfig.percent) / 100 + feeConfig.fixed);
+    if (fee < feeConfig.min) fee = feeConfig.min;
+    if (feeConfig.max !== null && fee > feeConfig.max) fee = feeConfig.max;
+    const buyerShare =
+      feeConfig.payer === "buyer" ? fee : feeConfig.payer === "split" ? Math.ceil(fee / 2) : 0;
+    return n + buyerShare;
+  }, [amount, feeConfig]);
 
   function countryDial(code: CorridorCountry) {
     return SAFE_PAY_COUNTRIES.find((c) => c.code === code);

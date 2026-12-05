@@ -5,7 +5,7 @@
   --sp-card: rgba(255, 255, 255, 0.96);
   --sp-card-solid: #ffffff;
   --sp-text: #0f172a;
-  --sp-muted: #475569;
+  --sp-muted: #334155;
   --sp-line: rgba(15, 23, 42, 0.08);
   --sp-line-strong: rgba(15, 23, 42, 0.18);
   --sp-primary: #0284c7;
@@ -38,7 +38,7 @@
   --sp-card: rgba(20, 27, 45, 0.94);
   --sp-card-solid: #141b2d;
   --sp-text: #f8fafc;
-  --sp-muted: #94a3b8;
+  --sp-muted: #cbd5e1;
   --sp-line: rgba(148, 163, 184, 0.12);
   --sp-line-strong: rgba(148, 163, 184, 0.24);
   --sp-primary: #38bdf8;
@@ -72,7 +72,7 @@
     --sp-card: rgba(20, 27, 45, 0.94);
     --sp-card-solid: #141b2d;
     --sp-text: #f8fafc;
-    --sp-muted: #94a3b8;
+    --sp-muted: #cbd5e1;
     --sp-line: rgba(148, 163, 184, 0.12);
     --sp-line-strong: rgba(148, 163, 184, 0.24);
     --sp-primary: #38bdf8;
@@ -119,11 +119,13 @@ body {
   background-image: var(--sp-bg-wash);
   color: var(--sp-text);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-weight: 600;
   -webkit-font-smoothing: antialiased;
 }
 
 body {
   overflow-x: hidden;
+  font-weight: 600;
 }
 
 h1,
@@ -286,6 +288,7 @@ textarea:focus-visible {
   gap: 10px;
   color: var(--sp-muted);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .cy-loader-wrap {
@@ -363,7 +366,7 @@ textarea:focus-visible {
   display: grid;
   gap: 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-text);
 }
 
@@ -380,6 +383,7 @@ textarea:focus-visible {
   border-radius: 13px;
   background: var(--sp-card);
   color: var(--sp-text);
+  font-weight: 600;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -406,7 +410,7 @@ textarea:focus-visible {
   padding: 11px 13px;
   border-radius: 12px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.45;
   display: flex;
   align-items: flex-start;
@@ -426,7 +430,7 @@ textarea:focus-visible {
   padding: 10px 12px;
   border-radius: 12px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .sp-form-message-info {
@@ -436,6 +440,7 @@ textarea:focus-visible {
   padding: 10px 12px;
   border-radius: 12px;
   font-size: 13px;
+  font-weight: 600;
 }
 
 /* Secondary buttons — clean neutral surface */
@@ -445,7 +450,7 @@ textarea:focus-visible {
   background: var(--sp-soft);
   border-radius: 13px;
   padding: 11px 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-text);
   font-size: 13.5px;
   display: inline-flex;
@@ -514,7 +519,7 @@ textarea:focus-visible {
   background: var(--sp-soft);
   color: var(--sp-primary);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }

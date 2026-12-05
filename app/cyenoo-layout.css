@@ -43,9 +43,9 @@
 .sp-eyebrow {
   margin: 6px 2px 2px;
   color: var(--sp-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .sp-title {
@@ -54,7 +54,7 @@
   line-height: 1.18;
   letter-spacing: -0.03em;
   color: var(--sp-text);
-  font-weight: 700;
+  font-weight: 800;
   text-wrap: balance;
 }
 
@@ -69,6 +69,7 @@
 .sp-muted {
   color: var(--sp-muted);
   font-size: 13px;
+  font-weight: 600;
   line-height: 1.48;
   margin: 0;
 }
@@ -97,8 +98,8 @@
 .sp-section-head h2,
 .sp-section-card > h2 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 800;
   color: var(--sp-text);
 }
 
@@ -131,7 +132,7 @@
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-blue-card-muted);
 }
 
@@ -179,13 +180,14 @@
 
 .sp-balance-meta span {
   font-size: 12px;
+  font-weight: 600;
   color: var(--sp-blue-card-muted);
   display: block;
 }
 
 .sp-balance-meta strong {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--sp-blue-card-text);
   display: block;
@@ -424,9 +426,9 @@
 }
 
 .sp-promo-scrim span {
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.94);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   margin-top: 3px;
 }
 
@@ -517,7 +519,7 @@
 .sp-empty-list strong {
   display: block;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--sp-text);
   margin: 0;
 }
@@ -526,6 +528,7 @@
 .sp-empty-list span {
   display: block;
   font-size: 13px;
+  font-weight: 600;
   color: var(--sp-muted);
   line-height: 1.45;
   max-width: 260px;
@@ -558,16 +561,16 @@
 
 .sp-detail-grid span {
   display: block;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--sp-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .sp-detail-grid strong {
   display: block;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--sp-text);
   word-break: break-word;
@@ -582,8 +585,8 @@
 
 .sp-open-heading {
   margin: 4px 2px 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 800;
   color: var(--sp-text);
 }
 
@@ -630,7 +633,7 @@
   background: var(--sp-card);
   color: var(--sp-text);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   min-width: 0;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
@@ -710,14 +713,15 @@
 
 .sp-service-card strong {
   display: block;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 14.5px;
+  font-weight: 800;
   color: var(--sp-text);
 }
 
 .sp-service-card small {
   display: block;
   font-size: 12px;
+  font-weight: 600;
   color: var(--sp-muted);
   line-height: 1.35;
 }
@@ -808,8 +812,8 @@ button.sp-notification-row:hover {
 
 .sp-tx-main strong,
 .sp-notification-row strong {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   color: var(--sp-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -817,7 +821,8 @@ button.sp-notification-row:hover {
 
 .sp-tx-main small,
 .sp-notification-row small {
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--sp-muted);
   display: block;
   line-height: 1.35;
@@ -832,8 +837,8 @@ button.sp-notification-row:hover {
 }
 
 .sp-tx-side strong {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1016,7 +1021,7 @@ button.sp-notification-row:hover {
   background: transparent;
   color: var(--sp-text);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   width: 100%;
   min-height: 40px;
   outline: none;
@@ -1141,8 +1146,8 @@ button.sp-notification-row:hover {
 }
 
 .sp-header > strong {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 16.5px;
+  font-weight: 800;
   text-align: center;
   color: var(--sp-text);
   overflow: hidden;
@@ -1178,7 +1183,7 @@ button.sp-notification-row:hover {
   justify-content: center;
   gap: 4px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   min-height: 52px;
   padding: 6px 4px;
   transition: color 0.15s ease, transform 0.15s ease;
@@ -1337,8 +1342,8 @@ button.sp-notification-row:hover {
 
 .cy-lock-welcome {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 15.5px;
+  font-weight: 700;
   color: var(--sp-muted);
 }
 
@@ -1346,6 +1351,7 @@ button.sp-notification-row:hover {
   display: block;
   margin-top: 2px;
   font-size: 12.5px;
+  font-weight: 600;
   color: var(--sp-muted);
 }
 
@@ -1412,7 +1418,7 @@ button.sp-notification-row:hover {
   background: transparent;
   color: var(--sp-text);
   font-size: 26px;
-  font-weight: 600;
+  font-weight: 700;
   display: grid;
   place-items: center;
   transition: background-color 0.12s ease, transform 0.1s ease;
@@ -1610,7 +1616,7 @@ button.sp-notification-row:hover {
   margin: 0;
   font-size: 13px;
   color: var(--sp-muted);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .cy-profile-photo-hint {
@@ -1619,7 +1625,7 @@ button.sp-notification-row:hover {
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-primary);
 }
 
@@ -1679,12 +1685,13 @@ button.sp-notification-row:hover {
 
 .cy-menu-row-text strong {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-text);
 }
 
 .cy-menu-row-text small {
   font-size: 12px;
+  font-weight: 600;
   color: var(--sp-muted);
 }
 
@@ -1720,7 +1727,7 @@ button.sp-notification-row:hover {
   color: var(--sp-text);
   text-align: left;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
@@ -1738,7 +1745,7 @@ button.sp-notification-row:hover {
   padding: 22px 16px 8px;
   text-align: center;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--sp-muted);
 }
 
@@ -1777,7 +1784,7 @@ button.sp-notification-row:hover {
   margin: 0;
   text-align: center;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 800;
   color: #ffffff;
 }
 

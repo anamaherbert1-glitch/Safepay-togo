@@ -21,7 +21,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    const sync = async () => {
       const s = createClient();
       const {
         data: { user },
@@ -41,9 +41,18 @@ export default function NotificationsPage() {
       if (e) setError(e.message);
       else setItems((data ?? []) as NotificationItem[]);
       setLoading(false);
-    })();
+    };
+    void sync();
+    const onStore = () => void sync();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "cyenoo-test-mode-store-v1") void sync();
+    };
+    window.addEventListener("cyenoo-store-updated", onStore);
+    window.addEventListener("storage", onStorage);
     return () => {
       active = false;
+      window.removeEventListener("cyenoo-store-updated", onStore);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 

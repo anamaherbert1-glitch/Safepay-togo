@@ -154,12 +154,22 @@ export default function DashboardPage() {
       const custom = event as CustomEvent<{ url?: string }>;
       setAvatarUrl(custom.detail?.url || "");
     };
+    const onStoreChanged = () => {
+      if (active) void load();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "cyenoo-test-mode-store-v1" && active) void load();
+    };
     window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
     window.addEventListener("safepay-avatar-updated", onAvatarUpdated);
+    window.addEventListener("cyenoo-store-updated", onStoreChanged);
+    window.addEventListener("storage", onStorage);
     return () => {
       active = false;
       window.removeEventListener("cyenoo-avatar-updated", onAvatarUpdated);
       window.removeEventListener("safepay-avatar-updated", onAvatarUpdated);
+      window.removeEventListener("cyenoo-store-updated", onStoreChanged);
+      window.removeEventListener("storage", onStorage);
     };
   }, [en]);
 

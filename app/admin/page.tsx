@@ -1,9 +1,7 @@
 "use client";
-import AdminDashboardLegacy from "./AdminDashboardLegacy";
-import AdminAddOverlay from "./AdminAddOverlay";
-import AdminControlEnhancements from "./AdminControlEnhancements";
-import AdminSidebarCleanup from "./AdminSidebarCleanup";
+
+import { AdminCreatorShell } from "@/components/admin/AdminCreatorShell";
 
 export default function AdminPage() {
-  return <><AdminDashboardLegacy /><AdminAddOverlay /><AdminControlEnhancements /><AdminSidebarCleanup /></>;
+  return <AdminCreatorShell />;
 }

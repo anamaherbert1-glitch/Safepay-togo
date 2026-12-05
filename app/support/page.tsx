@@ -106,11 +106,36 @@ export default function SupportPage() {
 
   useEffect(() => {
     void loadTickets();
+    const onSync = () => {
+      void loadTickets();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "cyenoo-test-mode-store-v1") void loadTickets();
+    };
+    window.addEventListener("cyenoo-store-updated", onSync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("cyenoo-store-updated", onSync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   useEffect(() => {
-    if (selected) void loadMessages(selected.id);
-    else setMessages([]);
+    if (!selected) {
+      setMessages([]);
+      return;
+    }
+    void loadMessages(selected.id);
+    const onSync = () => void loadMessages(selected.id);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "cyenoo-test-mode-store-v1") void loadMessages(selected.id);
+    };
+    window.addEventListener("cyenoo-store-updated", onSync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("cyenoo-store-updated", onSync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [selected]);
 
   async function createTicket() {
