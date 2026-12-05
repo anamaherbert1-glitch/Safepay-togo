@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, Send } from "lucide-react";
+import { ArrowDownLeft, Send } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -82,15 +82,7 @@ export default function MobileMoneyPage() {
               onClick={() => router.push("/wallet/deposit")}
             >
               <ArrowDownLeft size={18} strokeWidth={2} />
-              <span>Recharger</span>
-            </button>
-            <button
-              type="button"
-              className="sp-secondary-button"
-              onClick={() => router.push("/wallet/withdraw")}
-            >
-              <ArrowUpRight size={18} strokeWidth={2} />
-              <span>Retirer</span>
+              <span>Recharger mon portefeuille</span>
             </button>
             <button
               type="button"
@@ -98,7 +90,7 @@ export default function MobileMoneyPage() {
               onClick={() => router.push("/transactions/new")}
             >
               <Send size={18} strokeWidth={2} />
-              <span>Envoyer de l&apos;argent</span>
+              <span>Nouvelle commande Escrow</span>
             </button>
           </div>
         </section>

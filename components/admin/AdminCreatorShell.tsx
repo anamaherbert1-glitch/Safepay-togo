@@ -22,17 +22,18 @@ import { AdminOverviewSection } from "./AdminOverviewSection";
 import { AdminSystemSection } from "./AdminSystemSection";
 import type {
   AdminAuditLog,
+  AdminDisbursementItem,
   AdminDisputeItem,
   AdminFeatureFlag,
   AdminFeeSettings,
   AdminLedgerItem,
   AdminNotificationItem,
   AdminOverviewStats,
+  AdminRechargeItem,
   AdminSection,
   AdminSupportTicket,
   AdminTxItem,
   AdminUserItem,
-  AdminWithdrawalItem,
   TimeseriesPoint,
 } from "./types";
 
@@ -52,12 +53,12 @@ const EMPTY_STATS: AdminOverviewStats = {
 };
 
 const EMPTY_FEES: AdminFeeSettings = {
-  commission_percent: 2,
+  commission_percent: 3,
   commission_fixed: 0,
-  fee_payer: "buyer",
-  minimum_fee: 100,
+  fee_payer: "seller",
+  minimum_fee: 0,
   maximum_fee: null,
-  version: 1,
+  version: 2,
 };
 
 const SECTION_TITLES: Record<AdminSection, string> = {
@@ -85,7 +86,9 @@ export function AdminCreatorShell() {
   const [series, setSeries] = useState<TimeseriesPoint[]>([]);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [transactions, setTransactions] = useState<AdminTxItem[]>([]);
-  const [withdrawals, setWithdrawals] = useState<AdminWithdrawalItem[]>([]);
+  const [rechargements, setRechargements] = useState<AdminRechargeItem[]>([]);
+  const [disbursements, setDisbursements] = useState<AdminDisbursementItem[]>([]);
+  const [enterpriseBalance, setEnterpriseBalance] = useState(0);
   const [ledger, setLedger] = useState<AdminLedgerItem[]>([]);
   const [disputes, setDisputes] = useState<AdminDisputeItem[]>([]);
   const [tickets, setTickets] = useState<AdminSupportTicket[]>([]);
@@ -126,7 +129,9 @@ export function AdminCreatorShell() {
         seriesRes,
         usersRes,
         txRes,
-        wdRes,
+        rechRes,
+        disbRes,
+        entRes,
         ledgerRes,
         dispRes,
         tickRes,
@@ -139,7 +144,9 @@ export function AdminCreatorShell() {
         s.rpc("admin_overview_timeseries", { p_days: days }),
         s.rpc("admin_list_users", { p_limit: 50, p_offset: 0 }),
         s.rpc("admin_list_transactions", { p_limit: 100, p_offset: 0 }),
-        s.rpc("admin_list_withdrawals", { p_limit: 50, p_offset: 0 }),
+        s.rpc("admin_list_rechargements", { p_limit: 50 }),
+        s.rpc("admin_list_disbursements", { p_limit: 50 }),
+        s.rpc("admin_enterprise_summary"),
         s.rpc("admin_list_ledger", { p_limit: 50, p_offset: 0 }),
         s.rpc("admin_list_disputes", { p_limit: 50, p_offset: 0 }),
         s.rpc("admin_list_support_tickets", { p_limit: 50, p_offset: 0 }),
@@ -157,8 +164,14 @@ export function AdminCreatorShell() {
       if (txRes.data && Array.isArray((txRes.data as { items?: AdminTxItem[] }).items)) {
         setTransactions((txRes.data as { items: AdminTxItem[] }).items);
       }
-      if (wdRes.data && Array.isArray((wdRes.data as { items?: AdminWithdrawalItem[] }).items)) {
-        setWithdrawals((wdRes.data as { items: AdminWithdrawalItem[] }).items);
+      if (rechRes.data && Array.isArray((rechRes.data as { items?: AdminRechargeItem[] }).items)) {
+        setRechargements((rechRes.data as { items: AdminRechargeItem[] }).items);
+      }
+      if (disbRes.data && Array.isArray((disbRes.data as { items?: AdminDisbursementItem[] }).items)) {
+        setDisbursements((disbRes.data as { items: AdminDisbursementItem[] }).items);
+      }
+      if (entRes.data && typeof (entRes.data as { solde?: number }).solde === "number") {
+        setEnterpriseBalance(Number((entRes.data as { solde: number }).solde));
       }
       if (ledgerRes.data && Array.isArray((ledgerRes.data as { items?: AdminLedgerItem[] }).items)) {
         setLedger((ledgerRes.data as { items: AdminLedgerItem[] }).items);
@@ -208,9 +221,9 @@ export function AdminCreatorShell() {
     () => tickets.filter((t) => t.status === "open" || t.status === "in_progress"),
     [tickets]
   );
-  const pendingWithdrawals = useMemo(
-    () => withdrawals.filter((w) => w.status === "pending"),
-    [withdrawals]
+  const pendingRechargements = useMemo(
+    () => rechargements.filter((r) => r.statut === "EN_ATTENTE"),
+    [rechargements]
   );
   const maintenanceMode = Boolean(flags.find((f) => f.key === "maintenance_mode")?.enabled);
 
@@ -357,8 +370,8 @@ export function AdminCreatorShell() {
                   <ArrowLeftRight size={18} />
                   <span>Opérations</span>
                 </span>
-                {pendingWithdrawals.length > 0 && (
-                  <span className="cs-nav-count">{pendingWithdrawals.length}</span>
+                {pendingRechargements.length > 0 && (
+                  <span className="cs-nav-count">{pendingRechargements.length}</span>
                 )}
               </button>
 
@@ -456,13 +469,14 @@ export function AdminCreatorShell() {
           {section === "overview" && (
             <AdminOverviewSection
               stats={stats}
+              enterpriseBalance={enterpriseBalance}
               series={series}
               days={days}
               onChangeDays={setDays}
               recentTx={transactions}
               openDisputes={openDisputes}
               openTickets={openTickets}
-              pendingWithdrawals={pendingWithdrawals}
+              pendingRechargements={pendingRechargements}
               maintenanceMode={maintenanceMode}
               onNavigate={goSection}
             />
@@ -474,7 +488,8 @@ export function AdminCreatorShell() {
               initialTab={subtabHint}
               users={users}
               transactions={transactions}
-              withdrawals={withdrawals}
+              rechargements={rechargements}
+              disbursements={disbursements}
               ledger={ledger}
               onRefresh={refreshAll}
               notifyToast={notifyToast}

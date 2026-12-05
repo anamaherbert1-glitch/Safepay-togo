@@ -35,20 +35,20 @@ type RecentTransaction = {
 
 const statusLabels: Record<string, string> = {
   pending: "En attente",
-  funded: "Sécurisée",
-  delivered: "Livrée",
-  completed: "Terminée",
+  funded: "Payé & Bloqué",
+  delivered: "Expédié",
+  completed: "Libéré",
   disputed: "Litige",
-  cancelled: "Annulée",
+  cancelled: "Remboursé",
 };
 
 const statusLabelsEn: Record<string, string> = {
   pending: "Pending",
-  funded: "Secured",
-  delivered: "Delivered",
-  completed: "Completed",
+  funded: "Paid & Locked",
+  delivered: "Shipped",
+  completed: "Released",
   disputed: "Dispute",
-  cancelled: "Cancelled",
+  cancelled: "Refunded",
 };
 
 function txTone(status: string) {
@@ -113,6 +113,8 @@ export default function DashboardPage() {
 
       const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
       setUserName(metadataName || (en ? "User" : "Utilisateur"));
+
+      void Promise.resolve(supabase.rpc("check_auto_release_escrow")).catch(() => {});
 
       const [profileResult, walletResult, txResult, notifResult] = await Promise.all([
         supabase.rpc("get_my_profile"),

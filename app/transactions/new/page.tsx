@@ -2,32 +2,20 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Send } from "lucide-react";
+import { AlertTriangle, ChevronDown, QrCode, Send, Wallet, X } from "lucide-react";
+import QRCode from "qrcode";
 import { AppShell } from "@/components/navigation/AppShell";
 import { createClient } from "@/lib/supabase/client";
 import { SAFE_PAY_COUNTRIES, onlyPhoneCharacters, validatePhone } from "@/lib/phone";
-import {
-  CorridorCountry,
-  corridorFromCountryCode,
-  operatorsForCountry,
-} from "@/lib/mm-operators";
+import { operatorsForCountry } from "@/lib/mm-operators";
 import { OperatorBadgeGrid } from "@/components/mm/OperatorBadge";
+import { encodeCyenooQr } from "@/lib/qrEscrow";
 
-const money = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
-
-const PHONE_PLACEHOLDERS: Partial<Record<CorridorCountry, string>> = {
-  TG: "90 00 00 00",
-  BF: "70 00 00 00",
-  BJ: "90 00 00 00",
-  CI: "07 00 00 00 00",
-  SN: "77 000 00 00",
-  ML: "70 00 00 00",
-  NE: "90 00 00 00",
-};
+const money = (n: number) => `${Math.round(n || 0).toLocaleString("fr-FR")} FCFA`;
 
 export default function NewTransactionPage() {
   const router = useRouter();
-  const [corridor, setCorridor] = useState<CorridorCountry>("TG");
+  const operators = useMemo(() => operatorsForCountry("TG"), []);
   const [recipientPhone, setRecipientPhone] = useState("");
   const [recipientOperator, setRecipientOperator] = useState("MIXX_TG");
   const [description, setDescription] = useState("");
@@ -35,24 +23,36 @@ export default function NewTransactionPage() {
   const [showOptions, setShowOptions] = useState(false);
   const [deliveryDelay, setDeliveryDelay] = useState("");
   const [conditions, setConditions] = useState("");
-  const [feeConfig, setFeeConfig] = useState({
-    percent: 2,
-    fixed: 0,
-    min: 100,
-    max: null as number | null,
-    payer: "buyer" as "buyer" | "seller" | "split",
-  });
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [myPhone, setMyPhone] = useState("");
+  const [phoneVerified, setPhoneVerified] = useState(true);
+  const [feeConfig, setFeeConfig] = useState({ percent: 3 });
+  const [qrUrl, setQrUrl] = useState("");
+  const [qrOpen, setQrOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const operators = useMemo(() => operatorsForCountry(corridor), [corridor]);
-
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const qPhone = sp.get("phone");
+      const qOp = sp.get("op");
+      const qAmt = sp.get("amount");
+      const qDesc = sp.get("desc");
+      if (qPhone) setRecipientPhone(qPhone);
+      if (qOp) {
+        setRecipientOperator(qOp.toLowerCase().includes("flooz") ? "MOOV_TG" : "MIXX_TG");
+      }
+      if (qAmt) setAmount(qAmt.replace(/[^\d]/g, ""));
+      if (qDesc) setDescription(qDesc);
+    }
+
     let active = true;
     const syncData = () => {
       const s = createClient();
       Promise.all([
         s.rpc("get_my_profile"),
+        s.rpc("get_my_wallet"),
         s.rpc("calculate_transaction_fees", {
           p_amount: 10000,
           p_currency: "XOF",
@@ -60,26 +60,19 @@ export default function NewTransactionPage() {
           p_payment_method_id: null,
         }),
       ])
-        .then(([profileRes, feeRes]) => {
+        .then(([profileRes, walletRes, feeRes]) => {
           if (!active) return;
           const profile = Array.isArray(profileRes.data) ? profileRes.data[0] : profileRes.data;
-          const code = profile?.country || profile?.country_code || null;
-          if (code) setCorridor(corridorFromCountryCode(String(code)));
-          const sample = feeRes.data as {
-            commission_percent?: number;
-            commission_fixed?: number;
-            minimum_fee?: number;
-            maximum_fee?: number | null;
-            fee_payer?: "buyer" | "seller" | "split";
-          } | null;
-          if (sample) {
-            setFeeConfig({
-              percent: Number(sample.commission_percent ?? 2),
-              fixed: Number(sample.commission_fixed ?? 0),
-              min: Number(sample.minimum_fee ?? 100),
-              max: sample.maximum_fee != null ? Number(sample.maximum_fee) : null,
-              payer: sample.fee_payer || "buyer",
-            });
+          if (profile) {
+            setMyPhone(String(profile.phone || ""));
+            setPhoneVerified(Boolean(profile.phone_verified ?? true));
+          }
+          if (walletRes.data) {
+            setWalletBalance(Number((walletRes.data as { balance?: number }).balance || 0));
+          }
+          const sample = feeRes.data as { commission_percent?: number } | null;
+          if (sample && typeof sample.commission_percent === "number") {
+            setFeeConfig({ percent: Number(sample.commission_percent) });
           }
         })
         .catch(() => {});
@@ -87,60 +80,83 @@ export default function NewTransactionPage() {
 
     syncData();
     const onStore = () => syncData();
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "cyenoo-test-mode-store-v1") syncData();
-    };
     window.addEventListener("cyenoo-store-updated", onStore);
-    window.addEventListener("storage", onStorage);
     router.prefetch("/transactions");
     return () => {
       active = false;
       window.removeEventListener("cyenoo-store-updated", onStore);
-      window.removeEventListener("storage", onStorage);
     };
   }, [router]);
 
-  useEffect(() => {
-    if (operators.length > 0 && !operators.some((o) => o.code === recipientOperator)) {
-      setRecipientOperator(operators[0].code);
+  const numericAmount = useMemo(() => {
+    const n = Math.round(Number(amount));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [amount]);
+
+  const insufficientBalance = numericAmount > 0 && walletBalance < numericAmount;
+  const estimatedCommission = Math.round((numericAmount * feeConfig.percent) / 100);
+  const sellerNet = Math.max(0, numericAmount - estimatedCommission);
+
+  async function generateQr() {
+    setError("");
+    const countryMeta = SAFE_PAY_COUNTRIES.find((c) => c.code === "TG");
+    const phoneResult = countryMeta
+      ? validatePhone(countryMeta.code, recipientPhone)
+      : { valid: false as const, e164: "", reason: "Numéro invalide." };
+    if (!phoneResult.valid) {
+      setError(phoneResult.reason);
+      return;
     }
-  }, [operators, recipientOperator]);
-
-  // Synchronous zero-latency total computation synced with Creator Admin fee settings
-  const buyerTotal = useMemo(() => {
-    const n = Number(amount);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    let fee = Math.round((n * feeConfig.percent) / 100 + feeConfig.fixed);
-    if (fee < feeConfig.min) fee = feeConfig.min;
-    if (feeConfig.max !== null && fee > feeConfig.max) fee = feeConfig.max;
-    const buyerShare =
-      feeConfig.payer === "buyer" ? fee : feeConfig.payer === "split" ? Math.ceil(fee / 2) : 0;
-    return n + buyerShare;
-  }, [amount, feeConfig]);
-
-  function countryDial(code: CorridorCountry) {
-    return SAFE_PAY_COUNTRIES.find((c) => c.code === code);
+    const opLabel =
+      recipientOperator === "MOOV_TG" ? "Flooz (Moov)" : ("Mixx by Yas (Togocel)" as const);
+    const payload = encodeCyenooQr({
+      type: "cyenoo_pay",
+      seller_phone: phoneResult.e164,
+      seller_operator: opLabel,
+      amount: numericAmount > 0 ? numericAmount : undefined,
+      description: description.trim() || undefined,
+    });
+    const url = await QRCode.toDataURL(payload, {
+      width: 240,
+      margin: 2,
+      color: { dark: "#0b1b36", light: "#ffffff" },
+    });
+    setQrUrl(url);
+    setQrOpen(true);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const n = Number(amount);
-    const countryMeta = countryDial(corridor);
+
+    if (!phoneVerified) {
+      setError("Vérifiez votre numéro par OTP avant d'utiliser votre portefeuille.");
+      return;
+    }
+
+    const countryMeta = SAFE_PAY_COUNTRIES.find((c) => c.code === "TG");
     const phoneResult = countryMeta
       ? validatePhone(countryMeta.code, recipientPhone)
       : { valid: false as const, e164: "", reason: "Pays invalide." };
 
     if (!recipientOperator) {
-      setError("Choisissez l'opérateur du destinataire.");
+      setError("Choisissez l'opérateur du vendeur.");
       return;
     }
     if (!phoneResult.valid) {
       setError(phoneResult.reason);
       return;
     }
-    if (!description.trim() || !Number.isFinite(n) || n <= 0) {
+    if (myPhone && phoneResult.e164 === myPhone) {
+      setError("Vous ne pouvez pas commander votre propre produit.");
+      return;
+    }
+    if (!description.trim() || numericAmount <= 0) {
       setError("Vérifiez l'objet et le montant.");
+      return;
+    }
+    if (walletBalance < numericAmount) {
+      setError(`Solde insuffisant (${money(walletBalance)}). Veuillez recharger votre portefeuille.`);
       return;
     }
 
@@ -148,36 +164,22 @@ export default function NewTransactionPage() {
     try {
       const s = createClient();
       const recipientLabel =
-        operators.find((o) => o.code === recipientOperator)?.label ?? recipientOperator;
+        operators.find((o) => o.code === recipientOperator)?.label ?? "Mixx by Yas (Togocel)";
 
       const { data: id, error: e } = await s.rpc("create_cyenoo_transaction", {
         p_recipient_phone: phoneResult.e164,
-        p_corridor_country: corridor,
+        p_corridor_country: "TG",
         p_recipient_operator: recipientLabel,
         p_payment_source: "wallet",
         p_description: description.trim(),
-        p_amount: n,
+        p_amount: numericAmount,
         p_delivery_delay: deliveryDelay.trim() || null,
         p_conditions: conditions.trim() || null,
-        p_buyer_operator: null,
-        p_provider_id: null,
-        p_payment_method_id: null,
       });
       if (e) throw e;
-
-      const txId = id as string;
-      const { error: fundErr } = await s.rpc("fund_transaction_from_wallet", {
-        p_transaction_id: txId,
-      });
-      if (fundErr) {
-        router.replace(
-          `/transactions/${txId}?fund=wallet&error=${encodeURIComponent(fundErr.message)}`
-        );
-        return;
-      }
-      router.replace(`/transactions/${txId}`);
+      router.replace(`/transactions/${id as string}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de créer la transaction.");
+      setError(err instanceof Error ? err.message : "Impossible de créer la commande.");
       setBusy(false);
     }
   }
@@ -187,8 +189,18 @@ export default function NewTransactionPage() {
       <section className="sp-page">
         <div className="sp-page-head">
           <h1 className="sp-title" style={{ marginBottom: 0 }}>
-            Envoyer de l&apos;argent
+            Nouvelle commande Escrow
           </h1>
+        </div>
+
+        <div className="sp-total-banner" style={{ padding: "11px 14px" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Wallet size={16} />
+            Solde portefeuille
+          </span>
+          <strong className="tabular-nums" style={{ fontSize: 16 }}>
+            {money(walletBalance)}
+          </strong>
         </div>
 
         <form className="sp-form" onSubmit={submit}>
@@ -199,11 +211,11 @@ export default function NewTransactionPage() {
           />
 
           <label>
-            Numéro du destinataire
+            Numéro du vendeur
             <input
               inputMode="tel"
               autoComplete="tel"
-              placeholder={PHONE_PLACEHOLDERS[corridor] ?? "00 00 00 00"}
+              placeholder="90 00 00 00"
               value={recipientPhone}
               onChange={(e) => setRecipientPhone(onlyPhoneCharacters(e.target.value))}
               required
@@ -211,11 +223,11 @@ export default function NewTransactionPage() {
           </label>
 
           <label>
-            Objet
+            Produit ou service
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex. Achat téléphone, prestation..."
+              placeholder="Ex. Téléphone, paire de chaussures..."
               required
             />
           </label>
@@ -225,9 +237,9 @@ export default function NewTransactionPage() {
             <input
               className="tabular-nums sp-total"
               style={{ fontSize: 18, fontWeight: 700, margin: 0 }}
-              inputMode="decimal"
+              inputMode="numeric"
               value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
               placeholder="0"
               required
             />
@@ -281,10 +293,32 @@ export default function NewTransactionPage() {
             </div>
           )}
 
-          {buyerTotal !== null && (
-            <div className="sp-total-banner" aria-label="Total">
-              <span>Total à payer</span>
-              <strong className="tabular-nums sp-total">{money(buyerTotal)}</strong>
+          {numericAmount > 0 && (
+            <div className="sp-total-banner" aria-label="Total à bloquer" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span>Total débité &amp; bloqué en escrow</span>
+                <strong className="tabular-nums">{money(numericAmount)}</strong>
+              </div>
+              <small style={{ fontSize: 11.5, opacity: 0.85 }}>
+                Commission Cyenoo ({feeConfig.percent}% = {money(estimatedCommission)}) · Net versé au vendeur après validation : {money(sellerNet)}
+              </small>
+            </div>
+          )}
+
+          {insufficientBalance && (
+            <div className="sp-form-error" role="alert" style={{ display: "grid", gap: 8, marginTop: 0 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <AlertTriangle size={16} />
+                Solde insuffisant ({money(walletBalance)} disponibles). Veuillez recharger.
+              </span>
+              <button
+                type="button"
+                className="safepay-primary"
+                style={{ minHeight: 40, fontSize: 13 }}
+                onClick={() => router.push("/wallet/deposit")}
+              >
+                Recharger mon portefeuille
+              </button>
             </div>
           )}
 
@@ -294,11 +328,52 @@ export default function NewTransactionPage() {
             </p>
           )}
 
-          <button type="submit" className="safepay-primary cyenoo-primary" disabled={busy}>
-            <Send size={18} strokeWidth={2.4} />
-            <span>{busy ? "Envoi…" : "Envoyer & sécuriser"}</span>
-          </button>
+          <div className="sp-action-stack">
+            <button
+              type="submit"
+              className="safepay-primary cyenoo-primary"
+              disabled={busy || insufficientBalance}
+            >
+              <Send size={17} strokeWidth={2.4} />
+              <span>{busy ? "Blocage…" : "Commander"}</span>
+            </button>
+            <button
+              type="button"
+              className="sp-secondary-button"
+              disabled={busy}
+              onClick={() => void generateQr()}
+            >
+              <QrCode size={17} strokeWidth={2.3} />
+              <span>Code QR</span>
+            </button>
+          </div>
         </form>
+
+        {qrOpen && qrUrl && (
+          <div className="sp-sheet-backdrop" onClick={() => setQrOpen(false)}>
+            <div className="sp-sheet" onClick={(e) => e.stopPropagation()} style={{ justifyItems: "center" }}>
+              <div className="sp-sheet-handle" />
+              <div className="sp-section-head" style={{ width: "100%", marginBottom: 0 }}>
+                <h3 style={{ margin: 0, fontSize: 16 }}>Code QR de paiement</h3>
+                <button
+                  type="button"
+                  className="sp-secondary-button"
+                  style={{ width: 34, minHeight: 34, padding: 0 }}
+                  onClick={() => setQrOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div style={{ background: "#fff", padding: 12, borderRadius: 16 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrUrl} alt="QR paiement Cyenoo" width={210} height={210} />
+              </div>
+              <p className="sp-muted" style={{ textAlign: "center", fontSize: 12.5 }}>
+                Scannez ce QR depuis la barre du bas pour exécuter cette commande escrow.
+              </p>
+            </div>
+          </div>
+        )}
       </section>
     </AppShell>
   );

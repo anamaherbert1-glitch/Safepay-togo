@@ -13,10 +13,10 @@ import {
 import {
   type AdminDisputeItem,
   type AdminOverviewStats,
+  type AdminRechargeItem,
   type AdminSection,
   type AdminSupportTicket,
   type AdminTxItem,
-  type AdminWithdrawalItem,
   type TimeseriesPoint,
   formatDateTime,
   formatFcfa,
@@ -24,26 +24,28 @@ import {
 
 type Props = {
   stats: AdminOverviewStats;
+  enterpriseBalance: number;
   series: TimeseriesPoint[];
   days: number;
   onChangeDays: (days: number) => void;
   recentTx: AdminTxItem[];
   openDisputes: AdminDisputeItem[];
   openTickets: AdminSupportTicket[];
-  pendingWithdrawals: AdminWithdrawalItem[];
+  pendingRechargements: AdminRechargeItem[];
   maintenanceMode: boolean;
   onNavigate: (section: AdminSection, subtab?: string) => void;
 };
 
 export function AdminOverviewSection({
   stats,
+  enterpriseBalance,
   series,
   days,
   onChangeDays,
   recentTx,
   openDisputes,
   openTickets,
-  pendingWithdrawals,
+  pendingRechargements,
   maintenanceMode,
   onNavigate,
 }: Props) {
@@ -55,7 +57,7 @@ export function AdminOverviewSection({
   );
 
   const urgentTotal =
-    openDisputes.length + openTickets.length + pendingWithdrawals.length;
+    openDisputes.length + openTickets.length + pendingRechargements.length;
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -103,16 +105,16 @@ export function AdminOverviewSection({
         </div>
 
         <div className="cs-kpi">
-          <span className="cs-kpi-label">Revenus commissions</span>
-          <strong className="cs-kpi-value">{formatFcfa(stats.commissions_total)}</strong>
-          <span className="cs-kpi-meta">Frais perçus sur transferts</span>
+          <span className="cs-kpi-label">Compte Entreprise Cyenoo</span>
+          <strong className="cs-kpi-value">{formatFcfa(enterpriseBalance || stats.commissions_total)}</strong>
+          <span className="cs-kpi-meta">Commissions prélevées à la libération</span>
         </div>
 
         <div className="cs-kpi">
           <span className="cs-kpi-label">Fonds sécurisés (Escrow)</span>
           <strong className="cs-kpi-value">{formatFcfa(stats.escrow_locked)}</strong>
           <span className="cs-kpi-meta">
-            Solde wallet actif : {formatFcfa(stats.wallet_balance)}
+            Solde portefeuille : {formatFcfa(stats.wallet_balance)}
           </span>
         </div>
 
@@ -120,7 +122,7 @@ export function AdminOverviewSection({
           <span className="cs-kpi-label">Actions en attente</span>
           <strong className="cs-kpi-value">{urgentTotal}</strong>
           <span className="cs-kpi-meta">
-            {openDisputes.length} litige{openDisputes.length > 1 ? "s" : ""} · {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingWithdrawals.length} retrait{pendingWithdrawals.length > 1 ? "s" : ""}
+            {openDisputes.length} litige{openDisputes.length > 1 ? "s" : ""} · {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingRechargements.length} recharge{pendingRechargements.length > 1 ? "s" : ""}
           </span>
         </div>
       </div>
@@ -238,9 +240,9 @@ export function AdminOverviewSection({
                 </div>
               ))}
 
-              {pendingWithdrawals.slice(0, 2).map((w) => (
+              {pendingRechargements.slice(0, 2).map((r) => (
                 <div
-                  key={w.id}
+                  key={r.id}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -255,19 +257,19 @@ export function AdminOverviewSection({
                     <Wallet size={18} color="#d97706" style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <strong className="tabular-nums" style={{ display: "block", fontSize: 13.5 }}>
-                        Retrait en attente · {formatFcfa(w.amount)}
+                        Recharge EN_ATTENTE · {formatFcfa(r.montant)}
                       </strong>
                       <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                        {w.user_name} · {w.provider}
+                        {r.telephone} · {r.operateur}
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="cs-btn cs-btn-secondary cs-btn-sm"
-                    onClick={() => onNavigate("operations", "withdrawals")}
+                    onClick={() => onNavigate("operations", "rechargements")}
                   >
-                    <span>Valider</span>
+                    <span>Suivre</span>
                     <ArrowRight size={14} />
                   </button>
                 </div>
@@ -373,23 +375,31 @@ export function AdminOverviewSection({
 }
 
 function TxStatusBadge({ status }: { status: string }) {
-  if (status === "completed") {
+  if (status === "completed" || status === "LIBERE") {
     return (
       <span className="cs-status success">
         <CheckCircle2 size={15} />
-        Terminée
+        Libéré
       </span>
     );
   }
-  if (status === "funded") {
+  if (status === "delivered" || status === "EXPEDIE") {
+    return (
+      <span className="cs-status warning">
+        <Clock size={15} />
+        Expédié
+      </span>
+    );
+  }
+  if (status === "funded" || status === "BLOQUE") {
     return (
       <span className="cs-status info">
         <ShieldCheck size={15} />
-        Sécurisée
+        Payé &amp; Bloqué
       </span>
     );
   }
-  if (status === "disputed") {
+  if (status === "disputed" || status === "LITIGE") {
     return (
       <span className="cs-status danger">
         <AlertTriangle size={15} />
@@ -397,8 +407,8 @@ function TxStatusBadge({ status }: { status: string }) {
       </span>
     );
   }
-  if (status === "cancelled") {
-    return <span className="cs-status muted">Annulée</span>;
+  if (status === "cancelled" || status === "REMBOURSE") {
+    return <span className="cs-status muted">Remboursé</span>;
   }
   return (
     <span className="cs-status warning">

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { isSafeImageUrl } from "@/lib/qrEscrow";
 import {
   type AdminDisputeItem,
   type AdminSupportMessage,
@@ -81,25 +82,54 @@ export function AdminMediationSection({
   async function resolveDispute(action: "refund_buyer" | "release_seller") {
     if (!selectedDispute) return;
     setBusy(true);
-    const s = createClient();
-    const defaultNote =
-      action === "release_seller"
-        ? "Fonds libérés au destinataire après examen créateur."
-        : "Montant remboursé à l'expéditeur suite au litige.";
-    const { error } = await s.rpc("admin_resolve_dispute", {
-      p_dispute_id: selectedDispute.id,
-      p_resolution_action: action,
-      p_resolution: resolutionNote.trim() || defaultNote,
-    });
-    setBusy(false);
-    if (error) {
-      notifyToast(error.message, true);
-      return;
+    try {
+      let payoutRef: string | undefined;
+      if (action === "release_seller" && linkedTx) {
+        const disbRes = await fetch("/api/escrow/disburse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            commande_id: linkedTx.commande_id || selectedDispute.commande_id || `#${linkedTx.id.slice(0, 6)}`,
+            vendeur_telephone: linkedTx.payout_phone || linkedTx.seller_phone,
+            vendeur_operateur:
+              linkedTx.payout_operator || linkedTx.recipient_operator || "Mixx by Yas (Togocel)",
+            montant_total: Number(linkedTx.amount),
+            commission_percent: 3,
+          }),
+        });
+        const disbJson = await disbRes.json();
+        if (!disbRes.ok || !disbJson?.success) {
+          throw new Error(disbJson?.error || "Échec du transfert vers le vendeur.");
+        }
+        payoutRef = disbJson.payout_reference;
+      }
+
+      const s = createClient();
+      const defaultNote =
+        action === "release_seller"
+          ? "Fonds transférés vers le numéro Mobile Money du vendeur après examen admin."
+          : "Montant remboursé vers le portefeuille de l'acheteur suite au litige.";
+      const { error } = await s.rpc("admin_resolve_dispute", {
+        p_dispute_id: selectedDispute.id,
+        p_resolution_action: action,
+        p_resolution: resolutionNote.trim() || defaultNote,
+        p_payout_reference: payoutRef,
+      });
+      if (error) throw error;
+
+      setResolutionNote("");
+      setSelectedDispute(null);
+      notifyToast(
+        action === "release_seller"
+          ? "Litige tranché : fonds transférés au vendeur."
+          : "Litige tranché : acheteur remboursé sur son portefeuille."
+      );
+      await onRefresh();
+    } catch (err) {
+      notifyToast(err instanceof Error ? err.message : "Erreur lors de l'arbitrage.", true);
+    } finally {
+      setBusy(false);
     }
-    setResolutionNote("");
-    setSelectedDispute(null);
-    notifyToast("Litige résolu et transaction mise à jour.");
-    await onRefresh();
   }
 
   async function sendSupportReply() {
@@ -190,7 +220,10 @@ export function AdminMediationSection({
                   disputes.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <strong style={{ display: "block" }}>{d.reason}</strong>
+                        <strong style={{ display: "block" }}>
+                          {d.commande_id ? `${d.commande_id} · ` : ""}
+                          {d.category || d.reason}
+                        </strong>
                         <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>{d.description}</span>
                       </td>
                       <td>
@@ -386,10 +419,26 @@ export function AdminMediationSection({
             </div>
 
             <div className="cs-card" style={{ display: "grid", gap: 8 }}>
-              <strong style={{ fontSize: 14 }}>{selectedDispute.reason}</strong>
+              <strong style={{ fontSize: 14 }}>
+                {selectedDispute.commande_id ? `${selectedDispute.commande_id} · ` : ""}
+                {selectedDispute.category || selectedDispute.reason}
+              </strong>
               <p style={{ margin: 0, fontSize: 13.5, color: "var(--cs-muted)", lineHeight: 1.5 }}>
                 {selectedDispute.description}
               </p>
+              {selectedDispute.evidence_url && isSafeImageUrl(selectedDispute.evidence_url) && (
+                <div style={{ marginTop: 4 }}>
+                  <span style={{ fontSize: 12, color: "var(--cs-muted)", display: "block", marginBottom: 4 }}>
+                    Preuve image envoyée :
+                  </span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selectedDispute.evidence_url}
+                    alt="Preuve litige"
+                    style={{ width: "100%", maxHeight: 200, objectFit: "cover", borderRadius: 10 }}
+                  />
+                </div>
+              )}
               <div style={{ fontSize: 12.5, color: "#475569", paddingTop: 6 }}>
                 Ouvert par : <strong>{selectedDispute.opened_by_name}</strong> ({selectedDispute.opened_by_phone})
               </div>
@@ -426,7 +475,7 @@ export function AdminMediationSection({
                   disabled={busy}
                   onClick={() => void resolveDispute("refund_buyer")}
                 >
-                  Rembourser l&apos;expéditeur
+                  Rembourser vers le portefeuille de l&apos;acheteur
                 </button>
                 <button
                   type="button"
@@ -434,7 +483,7 @@ export function AdminMediationSection({
                   disabled={busy}
                   onClick={() => void resolveDispute("release_seller")}
                 >
-                  Libérer au destinataire
+                  Transférer vers le numéro du vendeur
                 </button>
               </div>
             ) : (

@@ -43,7 +43,9 @@ export default function ProfilePage() {
         ]);
 
         if (!mounted) return;
-        if (!profileResult.error) setProfile(profileResult.data);
+        if (!profileResult.error) {
+          setProfile(profileResult.data);
+        }
         if (!accountResult.error) setAccount(accountResult.data);
         if (!securityResult.error) setSecurity(securityResult.data);
       } catch (err) {

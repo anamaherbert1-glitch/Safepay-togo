@@ -42,9 +42,9 @@ const LOGO: Record<MmBrand, string> = {
 };
 
 export const MM_OPERATORS: MmOperator[] = [
-  { code: "MIXX_TG", label: "Mixx by Yas", country: "TG", brand: "mixx", short: "MX", logo: LOGO.mixx },
-  { code: "TMONEY", label: "T-Money", country: "TG", brand: "mixx", short: "TM", logo: LOGO.mixx },
-  { code: "MOOV_TG", label: "Moov Money", country: "TG", brand: "moov", short: "MV", logo: LOGO.moov },
+  { code: "MIXX_TG", label: "Mixx by Yas (Togocel)", country: "TG", brand: "mixx", short: "YAS", logo: LOGO.mixx },
+  { code: "TMONEY", label: "Mixx by Yas (Togocel)", country: "TG", brand: "mixx", short: "YAS", logo: LOGO.mixx },
+  { code: "MOOV_TG", label: "Flooz (Moov)", country: "TG", brand: "moov", short: "FLZ", logo: LOGO.moov },
   { code: "ORANGE_BF", label: "Orange Money", country: "BF", brand: "orange", short: "OM", logo: LOGO.orange },
   { code: "MOOV_BF", label: "Moov Money", country: "BF", brand: "moov", short: "MV", logo: LOGO.moov },
   { code: "MTN_BJ", label: "MTN MoMo", country: "BJ", brand: "mtn", short: "MTN", logo: LOGO.mtn },
@@ -77,7 +77,7 @@ export const MM_BRAND_STYLE: Record<
 
 export function operatorsForCountry(country: CorridorCountry): MmOperator[] {
   const list = MM_OPERATORS.filter((o) => o.country === country);
-  if (country === "TG") return list.filter((o) => o.code !== "TMONEY");
+  if (country === "TG") return list.filter((o) => o.code === "MOOV_TG" || o.code === "MIXX_TG");
   return list;
 }
 

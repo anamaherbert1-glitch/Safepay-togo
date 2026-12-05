@@ -48,15 +48,15 @@ const statusLabel: Record<string, string> = {
 const FAQ_ITEMS = [
   {
     q: "Comment fonctionne la protection des fonds Cyenoo ?",
-    a: "Lorsque vous envoyez de l'argent, les fonds sont bloqués en sécurité et ne sont libérés au destinataire que lorsque vous validez la commande.",
+    a: "Votre portefeuille prépayé bloque le montant lors de la commande. L'argent n'est transféré vers le numéro Flooz ou Mixx by Yas du vendeur qu'après confirmation de réception (ou validation automatique à 72h).",
   },
   {
-    q: "Comment recharger ou retirer vers Mobile Money ?",
-    a: "Utilisez Recharger depuis l'accueil pour créditer votre wallet via Mixx by Yas ou Moov Money, et Retirer depuis votre Wallet.",
+    q: "Comment recharger et recevoir mes paiements vendeur ?",
+    a: "Utilisez Recharger mon portefeuille via Flooz (Moov) ou Mixx by Yas (Togocel) — confirmé par webhook. En tant que vendeur, renseignez votre numéro de retrait dans Profil pour recevoir directement les versements.",
   },
   {
-    q: "Que faire en cas de retard ou de litige ?",
-    a: "Ouvrez la transaction concernée et appuyez sur le bouton rouge Signaler un problème pour bloquer la libération.",
+    q: "Que faire en cas de colis non reçu ou défectueux ?",
+    a: "Ouvrez la commande concernée et cliquez sur le bouton rouge Signaler un problème, sélectionnez la rubrique et ajoutez une photo preuve pour bloquer les fonds jusqu'à décision.",
   },
 ];
 

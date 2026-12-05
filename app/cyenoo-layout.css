@@ -1134,7 +1134,7 @@ button.sp-notification-row:hover {
   padding: 8px 16px;
   padding-top: max(8px, env(safe-area-inset-top));
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px 1fr auto;
   align-items: center;
   gap: 10px;
   background: color-mix(in srgb, var(--sp-bg) 82%, transparent);
@@ -1155,17 +1155,30 @@ button.sp-notification-row:hover {
   white-space: nowrap;
 }
 
+.sp-header-balance {
+  border: 0;
+  border-radius: 12px;
+  background: var(--sp-blue-soft-bg);
+  color: var(--sp-primary);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .sp-bottom-nav {
   position: fixed;
   left: 50%;
   bottom: 0;
   transform: translateX(-50%);
   width: min(430px, 100vw);
-  height: calc(72px + env(safe-area-inset-bottom));
+  height: calc(74px + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: color-mix(in srgb, var(--sp-card-solid) 92%, transparent);
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  background: color-mix(in srgb, var(--sp-card-solid) 94%, transparent);
   backdrop-filter: blur(16px);
   border-top: 1px solid var(--sp-line);
   box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.06);
@@ -1803,4 +1816,159 @@ button.sp-notification-row:hover {
   display: grid;
   gap: 12px;
 }
+
+/* ---- Elevated Blue Circular QR Scanner Button in Bottom Nav ---- */
+.sp-nav-qr-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 6px;
+  gap: 3px;
+}
+
+.sp-nav-qr-slot small {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--sp-primary);
+  line-height: 1;
+}
+
+.sp-bottom-nav .sp-nav-qr-btn {
+  width: 58px;
+  height: 58px;
+  min-height: 58px;
+  margin-top: -24px;
+  border-radius: 999px;
+  border: 4px solid var(--sp-card-solid);
+  background: linear-gradient(135deg, #0ea5e9 0%, #1d4ed8 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(29, 78, 216, 0.36);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.sp-bottom-nav .sp-nav-qr-btn:hover {
+  transform: translateY(-2px);
+  color: #ffffff;
+  filter: brightness(1.06);
+}
+
+.sp-bottom-nav .sp-nav-qr-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.sp-scanner-overlay {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(430px, 100vw);
+  z-index: 80;
+  background: #071124;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: sp-fade-in 0.16s ease forwards;
+}
+
+.sp-scanner-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) 16px 14px;
+  background: rgba(7, 17, 36, 0.88);
+  z-index: 2;
+}
+
+.sp-scanner-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.sp-scanner-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px calc(22px + env(safe-area-inset-bottom));
+  gap: 14px;
+}
+
+.sp-qr-camera-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0b1b36;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.sp-qr-camera-box.sp-qr-camera-full {
+  flex: 1;
+  aspect-ratio: auto;
+  border-radius: 22px;
+}
+
+.sp-scanner-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.sp-scanner-result {
+  flex: 1;
+  background: var(--sp-card-solid);
+  color: var(--sp-text);
+  border-radius: 24px 24px 0 0;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.sp-qr-frame {
+  position: absolute;
+  width: 68%;
+  aspect-ratio: 1;
+  border: 3px solid #38bdf8;
+  border-radius: 20px;
+  box-shadow: 0 0 0 9999px rgba(7, 17, 36, 0.48);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sp-qr-laser {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+  box-shadow: 0 0 12px #38bdf8;
+  animation: sp-qr-scan 2s ease-in-out infinite;
+}
+
+@keyframes sp-qr-scan {
+  0%,
+  100% {
+    top: 12%;
+  }
+  50% {
+    top: 86%;
+  }
+}
+
 

@@ -6,20 +6,25 @@ import { ShieldAlert } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
 import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { createClient } from "@/lib/supabase/client";
+import { isSafeImageUrl } from "@/lib/qrEscrow";
 
 type Dispute = {
   id: string;
   transaction_id: string;
+  commande_id?: string;
+  category?: string;
   reason: string;
+  description?: string;
+  evidence_url?: string | null;
   status: string;
   resolution: string | null;
   created_at: string;
 };
 
 const labels: Record<string, string> = {
-  open: "Ouvert",
-  resolved_buyer: "Remboursé à l'expéditeur",
-  resolved_seller: "Libéré au destinataire",
+  open: "Ouvert (fonds bloqués)",
+  resolved_buyer: "Remboursé au portefeuille",
+  resolved_seller: "Transféré au vendeur",
   under_review: "En examen",
 };
 
@@ -43,7 +48,7 @@ export default function DisputesPage() {
       }
       const { data, error: e } = await s
         .from("disputes")
-        .select("id,transaction_id,reason,status,resolution,created_at")
+        .select("id,transaction_id,commande_id,category,reason,description,evidence_url,status,resolution,created_at")
         .eq("opened_by", user.id)
         .order("created_at", { ascending: false });
       if (!active) return;
@@ -77,7 +82,7 @@ export default function DisputesPage() {
               <ShieldAlert size={22} strokeWidth={1.8} />
             </div>
             <strong>Aucun litige</strong>
-            <span>Les dossiers ouverts sur vos transactions apparaîtront ici.</span>
+            <span>Les dossiers ouverts sur vos commandes apparaîtront ici.</span>
           </section>
         ) : (
           <section className="sp-notification-list">
@@ -88,12 +93,25 @@ export default function DisputesPage() {
                 key={d.id}
                 onClick={() => router.push(`/transactions/${d.transaction_id}`)}
               >
-                <span className="sp-tx-icon">
-                  <ShieldAlert size={18} strokeWidth={1.9} />
+                <span className="sp-tx-icon rose">
+                  {d.evidence_url && isSafeImageUrl(d.evidence_url) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={d.evidence_url}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 14 }}
+                    />
+                  ) : (
+                    <ShieldAlert size={18} strokeWidth={1.9} />
+                  )}
                 </span>
                 <span>
-                  <strong>{labels[d.status] ?? d.status}</strong>
-                  <small>{d.reason}</small>
+                  <strong>
+                    {d.commande_id ? `${d.commande_id} · ` : ""}
+                    {d.category || d.reason}
+                  </strong>
+                  <small>{labels[d.status] ?? d.status}</small>
+                  {d.description && <small>{d.description}</small>}
                   <small>{new Date(d.created_at).toLocaleString("fr-FR")}</small>
                 </span>
               </button>

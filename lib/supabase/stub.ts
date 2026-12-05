@@ -5,7 +5,11 @@ export const CYENOO_STORE_EVENT = "cyenoo-store-updated";
 
 type Row = Record<string, any>;
 
-type TestStore = {
+export type EscrowStatut = "BLOQUE" | "EXPEDIE" | "LIBERE" | "LITIGE" | "REMBOURSE";
+
+export type TestStore = {
+  schema_version: number;
+  order_seq: number;
   session: {
     access_token: string;
     refresh_token: string;
@@ -16,6 +20,8 @@ type TestStore = {
         full_name?: string;
         country?: string;
         role?: string;
+        payout_operator?: string;
+        payout_phone?: string;
       };
     };
   } | null;
@@ -28,6 +34,8 @@ type TestStore = {
     phone_verified: boolean;
     avatar_url: string;
     kyc_status: string;
+    payout_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
+    payout_phone: string;
     created_at: string;
     updated_at: string;
   } | null;
@@ -43,12 +51,21 @@ type TestStore = {
   } | null;
   wallet: {
     id: string;
+    user_id: string;
     account_id: string;
     balance: number;
+    solde: number;
     locked_balance: number;
     withdrawal_reserved: number;
     currency: string;
     created_at: string;
+    updated_at: string;
+  };
+  enterprise_account: {
+    id: string;
+    solde: number;
+    commissions_count: number;
+    currency: string;
     updated_at: string;
   };
   security: {
@@ -56,6 +73,9 @@ type TestStore = {
     biometric_enabled: boolean;
     pin_hash: string | null;
   };
+  rechargements: Row[];
+  transactions_escrow: Row[];
+  disbursements: Row[];
   transactions: Row[];
   transaction_status_history: Row[];
   transaction_fee_snapshots: Row[];
@@ -86,31 +106,68 @@ function uuid() {
   return `id-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
-function nowIso(offsetDays = 0) {
-  return new Date(Date.now() + offsetDays * 86400000).toISOString();
+function nowIso(offsetMs = 0) {
+  return new Date(Date.now() + offsetMs).toISOString();
+}
+
+export function normalizeEscrowOperator(raw: string | null | undefined): "Flooz (Moov)" | "Mixx by Yas (Togocel)" {
+  const s = String(raw || "").toLowerCase();
+  if (s.includes("flooz") || s.includes("moov")) return "Flooz (Moov)";
+  return "Mixx by Yas (Togocel)";
+}
+
+export function normalizePhone(raw: string | null | undefined): string {
+  const s = String(raw || "").replace(/[^\d+]/g, "");
+  if (!s) return "";
+  if (s.startsWith("+")) return s;
+  if (s.startsWith("228") && s.length >= 11) return `+${s}`;
+  if (s.length === 8) return `+228${s}`;
+  return `+${s}`;
+}
+
+export function statusToLegacyTx(statut: EscrowStatut): string {
+  switch (statut) {
+    case "BLOQUE":
+      return "funded";
+    case "EXPEDIE":
+      return "delivered";
+    case "LIBERE":
+      return "completed";
+    case "LITIGE":
+      return "disputed";
+    case "REMBOURSE":
+      return "cancelled";
+  }
 }
 
 function defaultStore(): TestStore {
   const userId = "11111111-1111-4111-8111-111111111111";
   const accountId = "22222222-2222-4222-8222-222222222222";
   const walletId = "33333333-3333-4333-8333-333333333333";
-  const tx1 = "44444444-4444-4444-8444-444444444441";
-  const tx2 = "44444444-4444-4444-8444-444444444442";
-  const d1 = "55555555-5555-4555-8555-555555555551";
-  const st1 = "66666666-6666-4666-8666-666666666661";
 
   return {
+    schema_version: 2,
+    order_seq: 100,
     session: null,
     profile: null,
     account: null,
     wallet: {
       id: walletId,
+      user_id: userId,
       account_id: accountId,
-      balance: 150000,
-      locked_balance: 25000,
+      balance: 0,
+      solde: 0,
+      locked_balance: 0,
       withdrawal_reserved: 0,
       currency: "XOF",
-      created_at: nowIso(-10),
+      created_at: nowIso(0),
+      updated_at: nowIso(0),
+    },
+    enterprise_account: {
+      id: "cyenoo_main",
+      solde: 0,
+      commissions_count: 0,
+      currency: "XOF",
       updated_at: nowIso(0),
     },
     security: {
@@ -118,274 +175,62 @@ function defaultStore(): TestStore {
       biometric_enabled: false,
       pin_hash: "123456",
     },
-    transactions: [
-      {
-        id: tx1,
-        account_id: accountId,
-        seller_id: null,
-        seller_phone: "+22890112233",
-        seller_country: "TG",
-        description: "Achat téléphone Samsung",
-        amount: 25000,
-        commission: 500,
-        currency: "XOF",
-        status: "funded",
-        delivery_delay: "48 h",
-        conditions: "Vérification à la livraison",
-        created_at: nowIso(-1),
-        updated_at: nowIso(-1),
-        buyer_total: 25500,
-        escrow_amount: 25000,
-        seller_net: 25000,
-        provider_code: "mixx",
-        payment_method: "Mixx by Yas",
-        payment_source: "wallet",
-        recipient_operator: "Mixx by Yas",
-        buyer_operator: null,
-        funding_status: "funded",
-        corridor_country: "TG",
-      },
-      {
-        id: tx2,
-        account_id: accountId,
-        seller_id: null,
-        seller_phone: "+22898445566",
-        seller_country: "TG",
-        description: "Prestation design logo",
-        amount: 40000,
-        commission: 800,
-        currency: "XOF",
-        status: "completed",
-        delivery_delay: "24 h",
-        conditions: null,
-        created_at: nowIso(-4),
-        updated_at: nowIso(-3),
-        buyer_total: 40800,
-        escrow_amount: 40000,
-        seller_net: 40000,
-        provider_code: "moov",
-        payment_method: "Moov Money",
-        payment_source: "wallet",
-        recipient_operator: "Moov Money",
-        buyer_operator: null,
-        funding_status: "released",
-        corridor_country: "TG",
-      },
-    ],
-    transaction_status_history: [
-      {
-        id: uuid(),
-        transaction_id: tx1,
-        from_status: null,
-        to_status: "pending",
-        reason: "Transaction créée",
-        created_at: nowIso(-1),
-      },
-      {
-        id: uuid(),
-        transaction_id: tx1,
-        from_status: "pending",
-        to_status: "funded",
-        reason: "Fonds sécurisés via wallet",
-        created_at: nowIso(-1),
-      },
-      {
-        id: uuid(),
-        transaction_id: tx2,
-        from_status: null,
-        to_status: "pending",
-        reason: "Transaction créée",
-        created_at: nowIso(-4),
-      },
-      {
-        id: uuid(),
-        transaction_id: tx2,
-        from_status: "funded",
-        to_status: "completed",
-        reason: "Livraison confirmée",
-        created_at: nowIso(-3),
-      },
-    ],
-    transaction_fee_snapshots: [
-      {
-        id: uuid(),
-        transaction_id: tx1,
-        configuration_version: 1,
-        gross_amount: 25000,
-        provider_collection_fee: 0,
-        safepay_fee: 500,
-        payout_fee: 0,
-        total_customer_fee: 500,
-        buyer_total: 25500,
-        escrow_amount: 25000,
-        seller_gross: 25000,
-        seller_net: 25000,
-        fee_payer: "buyer",
-        provider_code: "wallet",
-        payment_method: "Wallet",
-        currency: "XOF",
-      },
-    ],
-    wallet_ledger: [
-      {
-        id: uuid(),
-        wallet_id: walletId,
-        entry_type: "deposit",
-        amount: 175500,
-        balance_before: 0,
-        balance_after: 175500,
-        locked_before: 0,
-        locked_after: 0,
-        description: "Recharge initiale (mode test)",
-        created_at: nowIso(-2),
-      },
-      {
-        id: uuid(),
-        wallet_id: walletId,
-        entry_type: "lock",
-        amount: 25500,
-        balance_before: 175500,
-        balance_after: 150000,
-        locked_before: 0,
-        locked_after: 25000,
-        description: "Escrow — Achat téléphone Samsung",
-        created_at: nowIso(-1),
-      },
-    ],
-    notifications: [
-      {
-        id: uuid(),
-        user_id: userId,
-        title: "Mode test actif",
-        message: "Bienvenue sur Cyenoo en mode test local (sans Supabase).",
-        is_read: false,
-        created_at: nowIso(0),
-      },
-      {
-        id: uuid(),
-        user_id: userId,
-        title: "Fonds sécurisés",
-        message: "25 000 XOF bloqués en escrow pour Achat téléphone Samsung.",
-        is_read: false,
-        created_at: nowIso(-1),
-      },
-    ],
-    disputes: [
-      {
-        id: d1,
-        transaction_id: tx1,
-        opened_by: userId,
-        opened_by_name: "Utilisateur Test",
-        opened_by_phone: "+22890000000",
-        reason: "Colis non reçu dans le délai",
-        description: "Le destinataire n'a pas encore confirmé l'envoi.",
-        status: "open",
-        resolution: null,
-        created_at: nowIso(-1),
-      },
-    ],
+    rechargements: [],
+    transactions_escrow: [],
+    disbursements: [],
+    transactions: [],
+    transaction_status_history: [],
+    transaction_fee_snapshots: [],
+    wallet_ledger: [],
+    notifications: [],
+    disputes: [],
     dispute_events: [],
     dispute_evidence: [],
-    invoices: [
-      {
-        id: uuid(),
-        transaction_id: tx2,
-        buyer_id: userId,
-        seller_id: null,
-        invoice_number: "CY-2026-0001",
-        currency: "XOF",
-        gross_amount: 40000,
-        safepay_fee: 800,
-        provider_fee: 0,
-        payout_fee: 0,
-        buyer_total: 40800,
-        seller_net: 40000,
-        status: "paid",
-        issued_at: nowIso(-3),
-      },
-    ],
-    support_tickets: [
-      {
-        id: st1,
-        user_id: userId,
-        name: "Utilisateur Test",
-        phone: "+22890000000",
-        message: "Question sur les frais Mobile Money",
-        status: "open",
-        created_at: nowIso(-2),
-        updated_at: nowIso(-2),
-      },
-    ],
-    support_messages: [
-      {
-        id: uuid(),
-        ticket_id: st1,
-        sender_id: userId,
-        sender_type: "user",
-        message: "Bonjour, quels sont les délais pour Mixx by Yas ?",
-        created_at: nowIso(-2),
-      },
-      {
-        id: uuid(),
-        ticket_id: st1,
-        sender_id: "admin",
-        sender_type: "admin",
-        message: "Bonjour ! Les transferts Mixx by Yas sont instantanés.",
-        created_at: nowIso(-1),
-      },
-    ],
+    invoices: [],
+    support_tickets: [],
+    support_messages: [],
     feedback: [],
     feature_flags: [
       { key: "deposits_enabled", enabled: true },
-      { key: "withdrawals_enabled", enabled: true },
       { key: "transfers_enabled", enabled: true },
       { key: "disputes_enabled", enabled: true },
       { key: "notifications_enabled", enabled: true },
       { key: "maintenance_mode", enabled: false },
     ],
     fee_settings: {
-      commission_percent: 2,
+      commission_percent: 3,
       commission_fixed: 0,
-      fee_payer: "buyer",
-      minimum_fee: 100,
+      fee_payer: "seller",
+      minimum_fee: 0,
       maximum_fee: null,
       currency: "XOF",
-      version: 1,
+      version: 2,
       active: true,
     },
     providers: [
-      { id: "prov-cinetpay", name: "CinetPay", code: "cinetpay", active: true },
-      { id: "prov-paygate", name: "PayGate Togo", code: "paygate", active: true },
+      { id: "prov-cinetpay", name: "CinetPay / FedaPay", code: "cinetpay", active: true },
     ],
     methods: [
       {
         id: "meth-mixx",
         provider_id: "prov-cinetpay",
-        name: "Mixx by Yas",
+        name: "Mixx by Yas (Togocel)",
         code: "TMONEY",
         country: "TG",
         currency: "XOF",
         collection_enabled: true,
         payout_enabled: true,
-        collection_fee_percent: 1.5,
-        collection_fee_fixed: 0,
-        payout_fee_percent: 1,
-        payout_fee_fixed: 0,
         active: true,
       },
       {
         id: "meth-moov",
         provider_id: "prov-cinetpay",
-        name: "Moov Money",
+        name: "Flooz (Moov)",
         code: "FLOOZ",
         country: "TG",
         currency: "XOF",
         collection_enabled: true,
         payout_enabled: true,
-        collection_fee_percent: 1.5,
-        collection_fee_fixed: 0,
-        payout_fee_percent: 1,
-        payout_fee_fixed: 0,
         active: true,
       },
     ],
@@ -395,52 +240,44 @@ function defaultStore(): TestStore {
         full_name: "Kofi Mensah",
         email: null,
         phone: "+22890112233",
+        payout_operator: "Mixx by Yas (Togocel)",
+        payout_phone: "+22890112233",
         country: "TG",
         role: "user",
         phone_verified: true,
         kyc_status: "verified",
-        created_at: nowIso(-7),
+        created_at: nowIso(-7 * 86400000),
         is_active: true,
         is_admin: false,
-        wallet_balance: 84500,
-        locked_balance: 15000,
+        wallet_balance: 0,
+        locked_balance: 0,
       },
       {
         id: "u-demo-3",
         full_name: "Amina Diallo",
         email: null,
-        phone: "+22997112244",
-        country: "BJ",
+        phone: "+22898445566",
+        payout_operator: "Flooz (Moov)",
+        payout_phone: "+22898445566",
+        country: "TG",
         role: "user",
         phone_verified: true,
-        kyc_status: "pending",
-        created_at: nowIso(-3),
+        kyc_status: "verified",
+        created_at: nowIso(-3 * 86400000),
         is_active: true,
         is_admin: false,
-        wallet_balance: 42000,
+        wallet_balance: 0,
         locked_balance: 0,
       },
     ],
-    withdrawals: [
-      {
-        id: "wd-demo-1",
-        wallet_id: walletId,
-        user_name: "Utilisateur Test",
-        phone: "+22890000000",
-        provider: "Mixx by Yas",
-        amount: 15000,
-        currency: "XOF",
-        status: "pending",
-        created_at: nowIso(0),
-      },
-    ],
+    withdrawals: [],
     audit_logs: [
       {
         id: uuid(),
-        action: "system_initialized",
-        actor: "Cyenoo Studio",
-        details: "Initialisation de l'espace de contrôle créateur",
-        created_at: nowIso(-1),
+        action: "escrow_v2_initialized",
+        actor: "Cyenoo Escrow Engine",
+        details: "Architecture Portefeuille Prépayé & Escrow strict activée (solde initial : 0 FCFA)",
+        created_at: nowIso(0),
       },
     ],
   };
@@ -456,27 +293,24 @@ function loadStore(): TestStore {
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as TestStore;
-      let changed = false;
-      if (parsed?.security?.pin_hash === "1234") {
-        parsed.security.pin_hash = "123456";
-        changed = true;
+      const parsed = JSON.parse(raw) as Partial<TestStore>;
+      if (parsed.schema_version !== 2) {
+        const fresh = defaultStore();
+        // Preserve active user login & PIN when upgrading to Escrow V2
+        if (parsed.session) fresh.session = parsed.session;
+        if (parsed.profile) {
+          fresh.profile = {
+            ...parsed.profile,
+            payout_operator: normalizeEscrowOperator(parsed.profile.payout_operator),
+            payout_phone: parsed.profile.payout_phone || parsed.profile.phone || "+22890000000",
+          };
+        }
+        if (parsed.account) fresh.account = parsed.account;
+        if (parsed.security) fresh.security = parsed.security;
+        saveStore(fresh);
+        return fresh;
       }
-      const fallback = defaultStore();
-      if (!Array.isArray(parsed.extra_users)) {
-        parsed.extra_users = fallback.extra_users;
-        changed = true;
-      }
-      if (!Array.isArray(parsed.withdrawals)) {
-        parsed.withdrawals = fallback.withdrawals;
-        changed = true;
-      }
-      if (!Array.isArray(parsed.audit_logs)) {
-        parsed.audit_logs = fallback.audit_logs;
-        changed = true;
-      }
-      if (changed) saveStore(parsed);
-      return parsed;
+      return parsed as TestStore;
     }
   } catch {
     // ignore storage parse failures
@@ -487,6 +321,7 @@ function loadStore(): TestStore {
 }
 
 function saveStore(store: TestStore) {
+  store.wallet.solde = store.wallet.balance;
   memoryStore = store;
   if (typeof window !== "undefined") {
     try {
@@ -503,7 +338,7 @@ function isFlagEnabled(store: TestStore, key: string, defaultValue = true): bool
   return row ? Boolean(row.enabled) : defaultValue;
 }
 
-function pushAudit(store: TestStore, action: string, details: string, actor = "Créateur Cyenoo") {
+function pushAudit(store: TestStore, action: string, details: string, actor = "Système Cyenoo") {
   store.audit_logs.unshift({
     id: uuid(),
     action,
@@ -511,8 +346,8 @@ function pushAudit(store: TestStore, action: string, details: string, actor = "C
     details,
     created_at: nowIso(0),
   });
-  if (store.audit_logs.length > 100) {
-    store.audit_logs = store.audit_logs.slice(0, 100);
+  if (store.audit_logs.length > 120) {
+    store.audit_logs = store.audit_logs.slice(0, 120);
   }
 }
 
@@ -527,41 +362,203 @@ function emitAuth(event: string, session: any) {
 }
 
 function calcFees(amount: number, settings: Row) {
-  const pct = Number(settings.commission_percent ?? 2);
+  const pct = Number(settings.commission_percent ?? 3);
   const fixed = Number(settings.commission_fixed ?? 0);
   const minFee = Number(settings.minimum_fee ?? 0);
   const maxFee = settings.maximum_fee != null ? Number(settings.maximum_fee) : null;
-  let safepayFee = Math.round((amount * pct) / 100 + fixed);
-  if (safepayFee < minFee) safepayFee = minFee;
-  if (maxFee !== null && safepayFee > maxFee) safepayFee = maxFee;
-  const payer = (settings.fee_payer || "buyer") as "buyer" | "seller" | "split";
-  const buyerShare = payer === "buyer" ? safepayFee : payer === "split" ? Math.ceil(safepayFee / 2) : 0;
-  const sellerShare = safepayFee - buyerShare;
+  let commission = Math.round((amount * pct) / 100 + fixed);
+  if (commission < minFee) commission = minFee;
+  if (maxFee !== null && commission > maxFee) commission = maxFee;
+  const sellerNet = Math.max(0, amount - commission);
 
   return {
     gross_amount: amount,
     provider_collection_fee: 0,
-    safepay_fee: safepayFee,
+    safepay_fee: commission,
     payout_fee: 0,
-    total_customer_fee: safepayFee,
-    buyer_total: amount + buyerShare,
+    total_customer_fee: commission,
+    buyer_total: amount,
     escrow_amount: amount,
-    seller_net: Math.max(0, amount - sellerShare),
+    seller_net: sellerNet,
     provider_revenue: 0,
-    safepay_revenue: safepayFee,
-    fee_payer: payer,
+    safepay_revenue: commission,
+    fee_payer: "seller" as const,
     commission_percent: pct,
     commission_fixed: fixed,
     minimum_fee: minFee,
     maximum_fee: maxFee,
-    payment_method: "Wallet / Mobile Money",
+    payment_method: "Portefeuille prépayé Cyenoo",
   };
+}
+
+function resolveSellerPayoutTarget(store: TestStore, tx: Row): { phone: string; operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)" } {
+  const txPhone = normalizePhone(tx.seller_phone);
+  const registeredSeller = store.extra_users.find((u) => normalizePhone(u.phone) === txPhone);
+  if (registeredSeller?.payout_phone) {
+    return {
+      phone: normalizePhone(registeredSeller.payout_phone),
+      operator: normalizeEscrowOperator(registeredSeller.payout_operator || tx.recipient_operator),
+    };
+  }
+  return {
+    phone: txPhone,
+    operator: normalizeEscrowOperator(tx.recipient_operator),
+  };
+}
+
+async function settleReleaseToSeller(
+  store: TestStore,
+  tx: Row,
+  reason: string,
+  userId: string,
+  externalPayoutRef?: string
+) {
+  const esc = store.transactions_escrow.find((e) => e.commande_id === tx.commande_id || e.transaction_id === tx.id);
+  const prev = tx.status;
+  const escrowAmount = Number(tx.escrow_amount ?? tx.amount ?? 0);
+  const commission = Number(tx.commission ?? esc?.commission ?? Math.round((escrowAmount * Number(store.fee_settings.commission_percent ?? 3)) / 100));
+  const sellerNet = Math.max(0, escrowAmount - commission);
+  const target = resolveSellerPayoutTarget(store, tx);
+  const payoutRef = externalPayoutRef || `DISB-${Date.now().toString().slice(-6)}`;
+
+  // 1. Debit escrow locked balance (NEVER goes to buyer wallet; goes to Cyenoo + Seller Mobile Money)
+  const lockedBefore = store.wallet.locked_balance;
+  if (store.wallet.locked_balance >= escrowAmount) {
+    store.wallet.locked_balance -= escrowAmount;
+  }
+  store.wallet.updated_at = nowIso(0);
+
+  // 2. Take Cyenoo commission into Enterprise account
+  store.enterprise_account.solde = Number(store.enterprise_account.solde || 0) + commission;
+  store.enterprise_account.commissions_count = Number(store.enterprise_account.commissions_count || 0) + 1;
+  store.enterprise_account.updated_at = nowIso(0);
+
+  // 3. Record disbursement directly to seller's Flooz or Mixx by Yas withdrawal number
+  store.disbursements.unshift({
+    id: uuid(),
+    commande_id: tx.commande_id,
+    transaction_id: tx.id,
+    vendeur_telephone: target.phone,
+    vendeur_operateur: target.operator,
+    montant_brut: escrowAmount,
+    commission_cyenoo: commission,
+    montant_vendeur: sellerNet,
+    payout_reference: payoutRef,
+    statut: "ENVOYE",
+    reason,
+    created_at: nowIso(0),
+  });
+
+  // 4. Update transactions_escrow & transactions
+  tx.status = "completed";
+  tx.escrow_statut = "LIBERE";
+  tx.funding_status = "released";
+  tx.commission = commission;
+  tx.seller_net = sellerNet;
+  tx.payout_reference = payoutRef;
+  tx.payout_status = "ENVOYE";
+  tx.payout_phone = target.phone;
+  tx.payout_operator = target.operator;
+  tx.updated_at = nowIso(0);
+
+  if (esc) {
+    esc.statut = "LIBERE";
+    esc.commission = commission;
+    esc.montant_vendeur = sellerNet;
+    esc.payout_reference = payoutRef;
+    esc.payout_status = "ENVOYE";
+    esc.updated_at = nowIso(0);
+  }
+
+  store.wallet_ledger.unshift({
+    id: uuid(),
+    wallet_id: store.wallet.id,
+    entry_type: "release",
+    amount: escrowAmount,
+    balance_before: store.wallet.balance,
+    balance_after: store.wallet.balance,
+    locked_before: lockedBefore,
+    locked_after: store.wallet.locked_balance,
+    description: `Escrow libéré (${tx.commande_id}) → ${target.operator} ${target.phone} (${sellerNet.toLocaleString("fr-FR")} F · Comm. ${commission.toLocaleString("fr-FR")} F)`,
+    created_at: nowIso(0),
+  });
+
+  store.transaction_status_history.push({
+    id: uuid(),
+    transaction_id: tx.id,
+    from_status: prev,
+    to_status: "completed",
+    reason,
+    created_at: nowIso(0),
+  });
+
+  store.notifications.unshift({
+    id: uuid(),
+    user_id: userId,
+    title: "Paiement libéré vers vendeur",
+    message: `${sellerNet.toLocaleString("fr-FR")} F transférés directement vers ${target.operator} (${target.phone}) pour commande ${tx.commande_id}. Commission Cyenoo : ${commission.toLocaleString("fr-FR")} F.`,
+    is_read: false,
+    created_at: nowIso(0),
+  });
+
+  store.invoices.unshift({
+    id: uuid(),
+    transaction_id: tx.id,
+    buyer_id: userId,
+    seller_id: tx.seller_id || null,
+    invoice_number: `CY-${tx.commande_id.replace("#", "")}`,
+    currency: "XOF",
+    gross_amount: escrowAmount,
+    safepay_fee: commission,
+    provider_fee: 0,
+    payout_fee: 0,
+    buyer_total: escrowAmount,
+    seller_net: sellerNet,
+    status: "paid",
+    issued_at: nowIso(0),
+  });
+
+  pushAudit(
+    store,
+    "escrow_released_disbursed",
+    `Commande ${tx.commande_id} libérée : ${sellerNet} F → ${target.operator} ${target.phone} (Comm. Cyenoo : ${commission} F)`
+  );
+}
+
+function runAutoReleaseCheck(store: TestStore, userId: string): number {
+  const nowMs = Date.now();
+  let count = 0;
+  for (const tx of store.transactions) {
+    if (tx.escrow_statut === "EXPEDIE" && tx.auto_release_at) {
+      const dueMs = new Date(tx.auto_release_at).getTime();
+      if (Number.isFinite(dueMs) && nowMs >= dueMs) {
+        void settleReleaseToSeller(
+          store,
+          tx,
+          "Validation automatique après expiration du délai de 72h",
+          userId,
+          `AUTO72H-${Date.now().toString().slice(-6)}`
+        );
+        count++;
+      }
+    }
+  }
+  if (count > 0) {
+    saveStore(store);
+  }
+  return count;
 }
 
 function getTableRows(store: TestStore, table: string): Row[] {
   switch (table) {
     case "transactions":
       return store.transactions;
+    case "transactions_escrow":
+      return store.transactions_escrow;
+    case "rechargements":
+      return store.rechargements;
+    case "disbursements":
+      return store.disbursements;
     case "transaction_status_history":
       return store.transaction_status_history;
     case "transaction_fee_snapshots":
@@ -593,14 +590,13 @@ function getTableRows(store: TestStore, table: string): Row[] {
     case "payment_provider_methods":
       return store.methods;
     case "platform_fees":
-      return store.transactions.map((t) => ({
-        id: `fee-${t.id}`,
-        amount: t.commission ?? 500,
-        currency: t.currency ?? "XOF",
-        reason: "Commission escrow Cyenoo",
-        transaction_id: t.id,
-        withdrawal_id: null,
-        created_at: t.created_at,
+      return store.disbursements.map((d) => ({
+        id: `fee-${d.id}`,
+        amount: d.commission_cyenoo ?? 0,
+        currency: "XOF",
+        reason: `Commission Cyenoo — ${d.commande_id}`,
+        transaction_id: d.transaction_id,
+        created_at: d.created_at,
       }));
     case "user_security":
       return [store.security];
@@ -619,6 +615,12 @@ function setTableRows(store: TestStore, table: string, rows: Row[]) {
   switch (table) {
     case "transactions":
       store.transactions = rows;
+      break;
+    case "transactions_escrow":
+      store.transactions_escrow = rows;
+      break;
+    case "rechargements":
+      store.rechargements = rows;
       break;
     case "notifications":
       store.notifications = rows;
@@ -660,6 +662,9 @@ function createQueryBuilder(table: string) {
 
   const execute = () => {
     const store = loadStore();
+    if (table === "transactions" || table === "transactions_escrow") {
+      runAutoReleaseCheck(store, store.session?.user?.id || "11111111-1111-4111-8111-111111111111");
+    }
     const rows = getTableRows(store, table);
 
     if (op === "insert" || op === "upsert") {
@@ -789,24 +794,30 @@ function createQueryBuilder(table: string) {
   return chain;
 }
 
-function makeTimeseries(days = 14) {
+function makeTimeseries(store: TestStore, days = 14) {
   const count = Math.max(7, Math.min(31, Number(days || 14)));
   const out: Row[] = [];
   for (let i = count - 1; i >= 0; i--) {
     const date = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-    const base = ((count - i) % 5) + 1;
+    const dayTx = store.transactions.filter((t) => String(t.created_at).slice(0, 10) === date);
+    const vol = dayTx.reduce((s, t) => s + Number(t.amount || 0), 0);
+    const rev = dayTx
+      .filter((t) => t.escrow_statut === "LIBERE")
+      .reduce((s, t) => s + Number(t.commission || 0), 0);
     out.push({
       date,
       bucket: date,
-      new_users: base,
-      transactions: base * 3,
-      transaction_volume: base * 35000,
-      revenue: base * 700,
-      safepay_revenue: base * 700,
-      deposits: base * 25000,
-      withdrawals: base * 12000,
-      active_users: base * 4,
-      traffic: base * 3,
+      new_users: i === 0 && store.profile ? 1 : 0,
+      transactions: dayTx.length,
+      transaction_volume: vol,
+      revenue: rev,
+      safepay_revenue: rev,
+      deposits: store.rechargements
+        .filter((r) => r.statut === "CONFIRME" && String(r.created_at).slice(0, 10) === date)
+        .reduce((s, r) => s + Number(r.montant || 0), 0),
+      withdrawals: 0,
+      active_users: dayTx.length,
+      traffic: dayTx.length,
     });
   }
   return out;
@@ -833,14 +844,18 @@ export function createStubSupabaseClient(): SupabaseClient {
       },
       verifyOtp: async ({ phone, token }: { phone?: string; token: string }) => {
         if (!/^\d{6}$/.test(token)) {
-          return { data: { user: null, session: null }, error: { message: "Entrez un code OTP à 6 chiffres (mode test : ex. 123456)." } };
+          return {
+            data: { user: null, session: null },
+            error: { message: "Entrez un code OTP à 6 chiffres (mode test : ex. 123456)." },
+          };
         }
         const store = loadStore();
         const userId = store.profile?.id || "11111111-1111-4111-8111-111111111111";
-        const resolvedPhone =
+        const resolvedPhone = normalizePhone(
           phone ||
-          (typeof window !== "undefined" ? window.localStorage.getItem("cyenoo-test-pending-phone") : null) ||
-          "+22890000000";
+            (typeof window !== "undefined" ? window.localStorage.getItem("cyenoo-test-pending-phone") : null) ||
+            "+22890000000"
+        );
 
         const session = {
           access_token: "test-access-token",
@@ -849,15 +864,19 @@ export function createStubSupabaseClient(): SupabaseClient {
             id: userId,
             phone: resolvedPhone,
             user_metadata: {
-              full_name: store.profile?.full_name || "Utilisateur Test",
+              full_name: store.profile?.full_name || "Utilisateur Cyenoo",
               country: store.profile?.country || "TG",
               role: store.profile?.role || "user",
+              payout_operator: store.profile?.payout_operator || "Mixx by Yas (Togocel)",
+              payout_phone: store.profile?.payout_phone || resolvedPhone,
             },
           },
         };
         store.session = session;
         if (store.profile) {
           store.profile.phone = resolvedPhone;
+          store.profile.phone_verified = true;
+          if (!store.profile.payout_phone) store.profile.payout_phone = resolvedPhone;
         }
         saveStore(store);
         emitAuth("SIGNED_IN", session);
@@ -894,6 +913,10 @@ export function createStubSupabaseClient(): SupabaseClient {
             full_name: data?.full_name ?? store.profile.full_name,
             country: data?.country ?? store.profile.country,
             role: data?.role ?? store.profile.role,
+            payout_operator: data?.payout_operator
+              ? normalizeEscrowOperator(data.payout_operator)
+              : store.profile.payout_operator,
+            payout_phone: data?.payout_phone ? normalizePhone(data.payout_phone) : store.profile.payout_phone,
             updated_at: nowIso(0),
           };
         }
@@ -959,9 +982,11 @@ export function createStubSupabaseClient(): SupabaseClient {
                 phone: store.session.user.phone,
                 country: store.session.user.user_metadata.country || "TG",
                 role: store.session.user.user_metadata.role || "user",
-                phone_verified: false,
+                phone_verified: true,
                 avatar_url: "",
                 kyc_status: "verified",
+                payout_operator: "Mixx by Yas (Togocel)",
+                payout_phone: store.session.user.phone,
               },
               error: null,
             };
@@ -971,10 +996,17 @@ export function createStubSupabaseClient(): SupabaseClient {
 
         case "bootstrap_user_account": {
           if (!store.session) return { data: null, error: { message: "Session non trouvée." } };
-          const fullName = store.session.user.user_metadata.full_name || store.profile?.full_name || "Utilisateur Test";
+          const fullName =
+            store.session.user.user_metadata.full_name || store.profile?.full_name || "Utilisateur Cyenoo";
           const country = store.session.user.user_metadata.country || store.profile?.country || "TG";
           const role = args.p_role || store.session.user.user_metadata.role || store.profile?.role || "user";
-          const phone = store.session.user.phone || "+22890000000";
+          const phone = normalizePhone(store.session.user.phone || "+22890000000");
+          const payoutOperator = normalizeEscrowOperator(
+            args.p_payout_operator || store.session.user.user_metadata.payout_operator || store.profile?.payout_operator
+          );
+          const payoutPhone = normalizePhone(
+            args.p_payout_phone || store.session.user.user_metadata.payout_phone || store.profile?.payout_phone || phone
+          );
 
           store.profile = {
             id: userId,
@@ -985,7 +1017,9 @@ export function createStubSupabaseClient(): SupabaseClient {
             phone_verified: true,
             avatar_url: store.profile?.avatar_url || "",
             kyc_status: "verified",
-            created_at: store.profile?.created_at || nowIso(-5),
+            payout_operator: payoutOperator,
+            payout_phone: payoutPhone,
+            created_at: store.profile?.created_at || nowIso(0),
             updated_at: nowIso(0),
           };
           store.account = {
@@ -995,18 +1029,35 @@ export function createStubSupabaseClient(): SupabaseClient {
             name: fullName,
             country,
             is_active: true,
-            created_at: store.account?.created_at || nowIso(-5),
+            created_at: store.account?.created_at || nowIso(0),
             updated_at: nowIso(0),
           };
           saveStore(store);
           return { data: { onboarding_complete: true, profile: store.profile }, error: null };
         }
 
+        case "update_seller_payout": {
+          if (!store.profile) return { data: null, error: { message: "Profil introuvable." } };
+          const payoutPhone = normalizePhone(args.p_payout_phone);
+          if (!/^\+\d{8,15}$/.test(payoutPhone)) {
+            return { data: null, error: { message: "Numéro de retrait invalide." } };
+          }
+          const payoutOperator = normalizeEscrowOperator(args.p_payout_operator);
+          store.profile.payout_operator = payoutOperator;
+          store.profile.payout_phone = payoutPhone;
+          store.profile.updated_at = nowIso(0);
+          pushAudit(store, "seller_payout_updated", `Numéro de retrait mis à jour : ${payoutOperator} ${payoutPhone}`);
+          saveStore(store);
+          return { data: store.profile, error: null };
+        }
+
         case "get_my_account":
           return { data: store.account, error: null };
 
-        case "get_my_wallet":
+        case "get_my_wallet": {
+          runAutoReleaseCheck(store, userId);
           return { data: store.wallet, error: null };
+        }
 
         case "get_my_security":
           return { data: { biometric_enabled: store.security.biometric_enabled }, error: null };
@@ -1017,7 +1068,10 @@ export function createStubSupabaseClient(): SupabaseClient {
           return { data: true, error: null };
 
         case "verify_my_pin":
-          return { data: !store.security.pin_hash || store.security.pin_hash === String(args.p_pin || ""), error: null };
+          return {
+            data: !store.security.pin_hash || store.security.pin_hash === String(args.p_pin || ""),
+            error: null,
+          };
 
         case "set_my_pin":
           store.security.pin_hash = String(args.p_pin || "");
@@ -1027,114 +1081,451 @@ export function createStubSupabaseClient(): SupabaseClient {
         case "calculate_transaction_fees":
           return { data: calcFees(Number(args.p_amount || 0), store.fee_settings), error: null };
 
+        case "check_auto_release_escrow": {
+          const released = runAutoReleaseCheck(store, userId);
+          return { data: { released_count: released }, error: null };
+        }
+
+        // ---- Recharge Intent (EN_ATTENTE only, never adds money directly) ----
+        case "create_recharge_intent": {
+          if (isFlagEnabled(store, "maintenance_mode", false)) {
+            return { data: null, error: { message: "Plateforme en maintenance temporaire." } };
+          }
+          if (!isFlagEnabled(store, "deposits_enabled", true)) {
+            return { data: null, error: { message: "Les recharges sont temporairement désactivées." } };
+          }
+          if (!store.profile?.phone_verified) {
+            return { data: null, error: { message: "Vérifiez votre numéro par OTP avant d'utiliser le portefeuille." } };
+          }
+          const montant = Math.round(Number(args.p_montant || 0));
+          const operateur = normalizeEscrowOperator(args.p_operateur);
+          const telephone = normalizePhone(args.p_telephone);
+          const ref = String(args.p_reference_operateur || `RCH-${Date.now()}`);
+          const rec = {
+            id: uuid(),
+            user_id: userId,
+            account_id: store.wallet.account_id,
+            montant,
+            operateur,
+            telephone,
+            statut: "EN_ATTENTE",
+            reference_operateur: ref,
+            aggregateur: String(args.p_aggregateur || "sandbox_ussd"),
+            created_at: nowIso(0),
+            confirmed_at: null,
+          };
+          store.rechargements.unshift(rec);
+          pushAudit(store, "recharge_initiated", `${montant} F via ${operateur} (${ref}) — EN_ATTENTE`);
+          saveStore(store);
+          return { data: rec, error: null };
+        }
+
+        // ---- Recharge Confirmation (STRICTLY via verified /api/webhooks/payment response) ----
+        case "confirm_recharge_by_webhook": {
+          const ref = String(args.p_reference_operateur || "").trim();
+          const amount = Math.round(Number(args.p_montant || 0));
+          const operateur = normalizeEscrowOperator(args.p_operateur);
+          if (!ref || amount <= 0) {
+            return { data: null, error: { message: "Payload webhook invalide." } };
+          }
+          let rec = store.rechargements.find((r) => r.reference_operateur === ref);
+          if (rec && rec.statut === "CONFIRME") {
+            return { data: { already_confirmed: true, wallet: store.wallet }, error: null };
+          }
+          const before = store.wallet.balance;
+          store.wallet.balance = before + amount;
+          store.wallet.solde = store.wallet.balance;
+          store.wallet.updated_at = nowIso(0);
+
+          if (!rec) {
+            rec = {
+              id: uuid(),
+              user_id: userId,
+              account_id: store.wallet.account_id,
+              montant: amount,
+              operateur,
+              telephone: normalizePhone(args.p_telephone || store.profile?.phone),
+              statut: "CONFIRME",
+              reference_operateur: ref,
+              aggregateur: "webhook",
+              created_at: nowIso(0),
+              confirmed_at: nowIso(0),
+            };
+            store.rechargements.unshift(rec);
+          } else {
+            rec.statut = "CONFIRME";
+            rec.confirmed_at = nowIso(0);
+          }
+
+          store.wallet_ledger.unshift({
+            id: uuid(),
+            wallet_id: store.wallet.id,
+            entry_type: "deposit",
+            amount,
+            balance_before: before,
+            balance_after: store.wallet.balance,
+            locked_before: store.wallet.locked_balance,
+            locked_after: store.wallet.locked_balance,
+            description: `Rechargement ${operateur} confirmé par webhook (${ref})`,
+            created_at: nowIso(0),
+          });
+
+          const notifMsg = `Votre portefeuille a été rechargé de ${amount.toLocaleString("fr-FR")} F. Nouveau solde : ${store.wallet.balance.toLocaleString("fr-FR")} F.`;
+          store.notifications.unshift({
+            id: uuid(),
+            user_id: userId,
+            title: "Portefeuille rechargé",
+            message: notifMsg,
+            is_read: false,
+            created_at: nowIso(0),
+          });
+          pushAudit(store, "recharge_webhook_confirmed", `${ref} (+${amount} F) → Nouveau solde ${store.wallet.balance} F`);
+          saveStore(store);
+          return { data: { confirmed: true, wallet: store.wallet, message: notifMsg }, error: null };
+        }
+
+        // ---- Order Creation + Atomic Wallet Debit -> PAYE_BLOQUE ----
         case "create_cyenoo_transaction": {
           if (isFlagEnabled(store, "maintenance_mode", false)) {
             return { data: null, error: { message: "Plateforme en maintenance temporaire." } };
           }
           if (!isFlagEnabled(store, "transfers_enabled", true)) {
-            return { data: null, error: { message: "Les transferts sont temporairement désactivés." } };
+            return { data: null, error: { message: "Les commandes sont temporairement désactivées." } };
           }
           if (store.account && store.account.is_active === false) {
             return { data: null, error: { message: "Votre compte est temporairement suspendu." } };
           }
-          const amount = Number(args.p_amount || 0);
+          if (!store.profile?.phone_verified) {
+            return {
+              data: null,
+              error: { message: "Votre numéro doit être vérifié par OTP avant d'utiliser votre portefeuille." },
+            };
+          }
+          if (args.p_payment_source === "direct_mm") {
+            return {
+              data: null,
+              error: { message: "Le paiement direct lors de la commande est désactivé. Utilisez votre portefeuille prépayé." },
+            };
+          }
+
+          const amount = Math.round(Number(args.p_amount || 0));
+          const sellerPhone = normalizePhone(args.p_recipient_phone);
+          const myPhone = normalizePhone(store.profile?.phone || store.session?.user?.phone);
+
+          if (!Number.isFinite(amount) || amount <= 0) {
+            return { data: null, error: { message: "Montant invalide." } };
+          }
+          if (!sellerPhone || sellerPhone.length < 8) {
+            return { data: null, error: { message: "Numéro du vendeur invalide." } };
+          }
+          // Rule 4: Cannot order own product
+          if (myPhone && sellerPhone === myPhone) {
+            return { data: null, error: { message: "Vous ne pouvez pas commander votre propre produit." } };
+          }
+          // Rule C: Check wallet balance >= order amount BEFORE creating anything
+          if (store.wallet.balance < amount) {
+            return {
+              data: null,
+              error: {
+                message: `Solde insuffisant (${store.wallet.balance.toLocaleString("fr-FR")} F disponibles). Veuillez recharger votre portefeuille.`,
+              },
+            };
+          }
+
           const fees = calcFees(amount, store.fee_settings);
           const id = uuid();
+          store.order_seq = Number(store.order_seq || 100) + 1;
+          const commandeId = `#${store.order_seq}`;
+          const recipientOperator = normalizeEscrowOperator(args.p_recipient_operator);
+          const sellerProfile = store.extra_users.find((u) => normalizePhone(u.phone) === sellerPhone);
+
+          // Atomic wallet debit -> locked escrow
+          const balBefore = store.wallet.balance;
+          const lockedBefore = store.wallet.locked_balance;
+          store.wallet.balance = balBefore - amount;
+          store.wallet.solde = store.wallet.balance;
+          store.wallet.locked_balance = lockedBefore + amount;
+          store.wallet.updated_at = nowIso(0);
+
           const tx = {
             id,
+            commande_id: commandeId,
             account_id: store.wallet.account_id,
-            seller_id: null,
-            seller_phone: args.p_recipient_phone,
+            buyer_phone: myPhone,
+            seller_id: sellerProfile?.id || null,
+            seller_phone: sellerPhone,
             seller_country: args.p_corridor_country || "TG",
-            description: args.p_description,
+            description: String(args.p_description || "").trim(),
             amount,
             commission: fees.safepay_fee,
             currency: "XOF",
-            status: "pending",
+            status: "funded",
+            escrow_statut: "BLOQUE" as EscrowStatut,
             delivery_delay: args.p_delivery_delay || null,
             conditions: args.p_conditions || null,
+            expedie_at: null,
+            auto_release_at: null,
+            payout_reference: null,
+            payout_status: null,
             created_at: nowIso(0),
             updated_at: nowIso(0),
-            buyer_total: fees.buyer_total,
-            escrow_amount: fees.escrow_amount,
+            buyer_total: amount,
+            escrow_amount: amount,
             seller_net: fees.seller_net,
-            provider_code: args.p_payment_source === "direct_mm" ? "cinetpay" : "wallet",
-            payment_method: args.p_buyer_operator || args.p_recipient_operator,
-            payment_source: args.p_payment_source || "wallet",
-            recipient_operator: args.p_recipient_operator,
-            buyer_operator: args.p_buyer_operator || null,
-            funding_status: "pending",
+            provider_code: "wallet",
+            payment_method: "Portefeuille prépayé Cyenoo",
+            payment_source: "wallet",
+            recipient_operator: recipientOperator,
+            buyer_operator: null,
+            funding_status: "funded",
             corridor_country: args.p_corridor_country || "TG",
           };
-          store.transactions.unshift(tx);
-          store.transaction_status_history.push({
-            id: uuid(),
-            transaction_id: id,
-            from_status: null,
-            to_status: "pending",
-            reason: "Transaction créée (mode test)",
-            created_at: nowIso(0),
-          });
-          store.transaction_fee_snapshots.push({
-            id: uuid(),
-            transaction_id: id,
-            configuration_version: store.fee_settings.version || 1,
-            ...fees,
-            provider_code: tx.provider_code,
-            currency: "XOF",
-          });
-          saveStore(store);
-          return { data: id, error: null };
-        }
 
-        case "fund_transaction_from_wallet": {
-          const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
-          if (!tx) return { data: null, error: { message: "Transaction introuvable." } };
-          const needed = Number(tx.buyer_total ?? tx.amount);
-          if (store.wallet.balance < needed) {
-            return { data: null, error: { message: "Solde insuffisant dans le wallet de test. Rechargez d'abord." } };
-          }
-          const before = store.wallet.balance;
-          const lockedBefore = store.wallet.locked_balance;
-          store.wallet.balance -= needed;
-          store.wallet.locked_balance += Number(tx.escrow_amount ?? tx.amount);
-          tx.status = "funded";
-          tx.funding_status = "funded";
-          tx.updated_at = nowIso(0);
+          const escrowRow = {
+            id: uuid(),
+            commande_id: commandeId,
+            transaction_id: id,
+            acheteur_id: userId,
+            vendeur_id: sellerProfile?.id || null,
+            vendeur_telephone: sellerPhone,
+            vendeur_operateur: sellerProfile?.payout_operator || recipientOperator,
+            description: tx.description,
+            montant_total: amount,
+            montant_bloque: amount,
+            commission: fees.safepay_fee,
+            montant_vendeur: fees.seller_net,
+            statut: "BLOQUE" as EscrowStatut,
+            expedie_at: null,
+            auto_release_at: null,
+            payout_reference: null,
+            payout_status: null,
+            created_at: nowIso(0),
+            updated_at: nowIso(0),
+          };
+
+          store.transactions.unshift(tx);
+          store.transactions_escrow.unshift(escrowRow);
+
           store.wallet_ledger.unshift({
             id: uuid(),
             wallet_id: store.wallet.id,
             entry_type: "lock",
-            amount: needed,
-            balance_before: before,
+            amount,
+            balance_before: balBefore,
             balance_after: store.wallet.balance,
             locked_before: lockedBefore,
             locked_after: store.wallet.locked_balance,
-            description: `Escrow — ${tx.description}`,
+            description: `Commande ${commandeId} bloquée — ${tx.description}`,
             created_at: nowIso(0),
           });
+
           store.transaction_status_history.push({
             id: uuid(),
-            transaction_id: tx.id,
-            from_status: "pending",
-            to_status: "funded",
-            reason: "Fonds sécurisés depuis le wallet (mode test)",
+            transaction_id: id,
+            from_status: null,
+            to_status: "BLOQUE",
+            reason: `Paiement de ${amount.toLocaleString("fr-FR")} F bloqué depuis le portefeuille`,
             created_at: nowIso(0),
           });
-          store.notifications.unshift({
+
+          store.transaction_fee_snapshots.push({
             id: uuid(),
-            user_id: userId,
-            title: "Fonds sécurisés",
-            message: `${needed.toLocaleString("fr-FR")} XOF bloqués pour ${tx.description}.`,
-            is_read: false,
-            created_at: nowIso(0),
+            transaction_id: id,
+            configuration_version: store.fee_settings.version || 2,
+            ...fees,
+            provider_code: "wallet",
+            currency: "XOF",
           });
+
+          // Mandatory notifications (Buyer + Seller)
+          store.notifications.unshift(
+            {
+              id: uuid(),
+              user_id: userId,
+              title: `Commande ${commandeId} — Fonds bloqués`,
+              message: `${amount.toLocaleString("fr-FR")} F bloqués depuis votre portefeuille pour commande ${commandeId}.`,
+              is_read: false,
+              created_at: nowIso(0),
+            },
+            {
+              id: uuid(),
+              user_id: sellerProfile?.id || userId,
+              title: `Notification vendeur (${sellerPhone})`,
+              message: `Paiement de ${amount.toLocaleString("fr-FR")} F bloqué pour commande ${commandeId}. Vous pouvez expédier.`,
+              is_read: false,
+              created_at: nowIso(0),
+            }
+          );
+
+          pushAudit(
+            store,
+            "escrow_order_blocked",
+            `Commande ${commandeId} (${amount} F) bloquée pour vendeur ${sellerPhone} (${recipientOperator})`
+          );
           saveStore(store);
+          return { data: id, error: null };
+        }
+
+        // Prevent repaying any blocked order
+        case "fund_transaction_from_wallet": {
+          const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
+          if (tx.escrow_statut !== "UNFUNDED" && tx.status !== "pending") {
+            return {
+              data: null,
+              error: { message: "Cette commande est déjà payée et bloquée en escrow." },
+            };
+          }
           return { data: true, error: null };
         }
 
+        // ---- Seller marks shipped -> EXPEDIE + 72h auto-release timer ----
+        case "mark_escrow_shipped": {
+          const tx = store.transactions.find(
+            (t) => t.id === args.p_transaction_id || t.commande_id === args.p_commande_id
+          );
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
+          if (tx.escrow_statut !== "BLOQUE") {
+            return {
+              data: null,
+              error: { message: "Seule une commande PAYE_BLOQUE peut être marquée expédiée." },
+            };
+          }
+          const shippedAt = nowIso(0);
+          const autoReleaseAt = nowIso(72 * 3600 * 1000);
+          tx.status = "delivered";
+          tx.escrow_statut = "EXPEDIE";
+          tx.expedie_at = shippedAt;
+          tx.auto_release_at = autoReleaseAt;
+          tx.updated_at = shippedAt;
+
+          const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+          if (esc) {
+            esc.statut = "EXPEDIE";
+            esc.expedie_at = shippedAt;
+            esc.auto_release_at = autoReleaseAt;
+            esc.updated_at = shippedAt;
+          }
+
+          store.transaction_status_history.push({
+            id: uuid(),
+            transaction_id: tx.id,
+            from_status: "BLOQUE",
+            to_status: "EXPEDIE",
+            reason: "Colis marqué comme expédié par le vendeur",
+            created_at: shippedAt,
+          });
+
+          store.notifications.unshift({
+            id: uuid(),
+            user_id: userId,
+            title: `Colis expédié — ${tx.commande_id}`,
+            message: `Votre commande ${tx.commande_id} (${tx.description}) a été expédiée. Confirmez la réception dès livraison (validation auto sous 72 h).`,
+            is_read: false,
+            created_at: shippedAt,
+          });
+
+          pushAudit(store, "escrow_shipped", `Commande ${tx.commande_id} marquée expédiée (auto-libération 72h)`);
+          saveStore(store);
+          return { data: tx, error: null };
+        }
+
+        // ---- Buyer validates receipt -> 3% Cyenoo commission + Direct Seller Payout ----
+        case "release_escrow_payment": {
+          const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
+          if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE") {
+            return { data: null, error: { message: "Cette commande a déjà été clôturée." } };
+          }
+          if (tx.escrow_statut === "LITIGE") {
+            return {
+              data: null,
+              error: { message: "Commande en litige : seul l'administrateur peut trancher." },
+            };
+          }
+          await settleReleaseToSeller(
+            store,
+            tx,
+            "Réception confirmée par l'acheteur",
+            userId,
+            args.p_payout_reference
+          );
+          saveStore(store);
+          return { data: tx, error: null };
+        }
+
+        // ---- Buyer opens dispute with Category + Text + Image ----
+        case "open_escrow_dispute": {
+          if (!isFlagEnabled(store, "disputes_enabled", true)) {
+            return { data: null, error: { message: "L'ouverture de litige est temporairement désactivée." } };
+          }
+          const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
+          if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE") {
+            return { data: null, error: { message: "Impossible d'ouvrir un litige sur une commande clôturée." } };
+          }
+          const category = String(args.p_category || "").trim();
+          const description = String(args.p_description || "").trim();
+          const evidenceUrl = args.p_evidence_url ? String(args.p_evidence_url) : null;
+          if (!category || !description) {
+            return { data: null, error: { message: "Choisissez une rubrique et expliquez brièvement le problème." } };
+          }
+
+          tx.status = "disputed";
+          tx.escrow_statut = "LITIGE";
+          tx.updated_at = nowIso(0);
+
+          const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+          if (esc) {
+            esc.statut = "LITIGE";
+            esc.updated_at = nowIso(0);
+          }
+
+          const dispute = {
+            id: uuid(),
+            transaction_id: tx.id,
+            commande_id: tx.commande_id,
+            opened_by: userId,
+            opened_by_name: store.profile?.full_name || "Acheteur",
+            opened_by_phone: store.profile?.phone || "+22890000000",
+            category,
+            reason: category,
+            description,
+            evidence_url: evidenceUrl,
+            status: "open",
+            resolution: null,
+            created_at: nowIso(0),
+          };
+          store.disputes.unshift(dispute);
+
+          store.transaction_status_history.push({
+            id: uuid(),
+            transaction_id: tx.id,
+            from_status: "BLOQUE",
+            to_status: "LITIGE",
+            reason: `${category} — ${description}`,
+            created_at: nowIso(0),
+          });
+
+          store.notifications.unshift({
+            id: uuid(),
+            user_id: userId,
+            title: `Litige ouvert — ${tx.commande_id}`,
+            message: `${category} : les ${Number(tx.amount).toLocaleString("fr-FR")} F restent bloqués en attente de décision de l'administrateur.`,
+            is_read: false,
+            created_at: nowIso(0),
+          });
+
+          pushAudit(store, "escrow_dispute_opened", `Litige ouvert sur ${tx.commande_id} (${category})`);
+          saveStore(store);
+          return { data: dispute, error: null };
+        }
+
         case "create_transaction_mm_collect_intent":
-          return { data: { id: `dep-${uuid()}` }, error: null };
+          return {
+            data: null,
+            error: { message: "Le paiement direct lors de la commande est désactivé. Rechargez votre portefeuille." },
+          };
 
         case "mark_notification_read": {
           const n = store.notifications.find((x) => x.id === args.p_notification_id);
@@ -1145,6 +1536,7 @@ export function createStubSupabaseClient(): SupabaseClient {
 
         // ---- Admin RPCs ----
         case "admin_dashboard_stats": {
+          runAutoReleaseCheck(store, userId);
           const allUsersCount = (store.profile ? 1 : 0) + store.extra_users.length;
           return {
             data: {
@@ -1155,12 +1547,14 @@ export function createStubSupabaseClient(): SupabaseClient {
               total_transactions: store.transactions.length,
               open_disputes: store.disputes.filter((d) => d.status === "open" || d.status === "under_review").length,
               open_tickets: store.support_tickets.filter((t) => t.status === "open" || t.status === "in_progress").length,
-              pending_withdrawals: store.withdrawals.filter((w) => w.status === "pending").length,
+              pending_withdrawals: store.rechargements.filter((r) => r.statut === "EN_ATTENTE").length,
               volume_total: store.transactions.reduce((a, t) => a + Number(t.amount || 0), 0),
-              fees_total: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
-              commissions_total: store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0),
+              fees_total: store.enterprise_account.solde,
+              commissions_total: store.enterprise_account.solde,
               escrow_locked: store.wallet.locked_balance,
               wallet_balance: store.wallet.balance,
+              rechargements_count: store.rechargements.length,
+              disbursements_count: store.disbursements.length,
             },
             error: null,
           };
@@ -1168,53 +1562,16 @@ export function createStubSupabaseClient(): SupabaseClient {
 
         case "admin_overview_timeseries":
         case "admin_analytics_timeseries":
-          return { data: makeTimeseries(args.p_days || 14), error: null };
+          return { data: makeTimeseries(store, args.p_days || 14), error: null };
 
-        case "admin_financial_analytics": {
-          const txVol = store.transactions.reduce((a, t) => a + Number(t.amount || 0), 0);
-          const fees = store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0);
-          const refunded = store.transactions
-            .filter((t) => t.status === "cancelled" || t.funding_status === "refunded")
-            .reduce((a, t) => a + Number(t.amount || 0), 0);
-          const disputed = store.transactions
-            .filter((t) => t.status === "disputed")
-            .reduce((a, t) => a + Number(t.amount || 0), 0);
-          return {
-            data: {
-              transaction_volume: txVol,
-              safepay_revenue: fees,
-              provider_fees: Math.round(fees * 0.25),
-              payout_fees: 200,
-              buyer_fees: fees,
-              seller_fees: 0,
-              refunds: refunded,
-              disputed_amount: disputed,
-              escrow_locked: store.wallet.locked_balance,
-              by_provider: [{ provider: "CinetPay / Mobile Money", volume: txVol, safepay_revenue: fees, provider_revenue: Math.round(fees * 0.25) }],
-              by_day: makeTimeseries(14),
-            },
-            error: null,
-          };
-        }
+        case "admin_list_rechargements":
+          return { data: { items: store.rechargements }, error: null };
 
-        case "admin_revenue_summary": {
-          const fees = store.transactions.reduce((a, t) => a + Number(t.commission || 0), 0);
-          return {
-            data: {
-              available: Math.max(0, fees + 17200),
-              pending: store.withdrawals.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount || 0), 0),
-              withdrawn: 10000,
-              reversed: 0,
-              total: fees + 27200,
-              currency: "XOF",
-            },
-            error: null,
-          };
-        }
+        case "admin_list_disbursements":
+          return { data: { items: store.disbursements }, error: null };
 
-        case "admin_revenue_withdrawals":
-        case "admin_list_revenue_withdrawals":
-          return { data: { items: [] }, error: null };
+        case "admin_enterprise_summary":
+          return { data: store.enterprise_account, error: null };
 
         case "admin_list_users": {
           const activeUser = store.profile
@@ -1232,14 +1589,16 @@ export function createStubSupabaseClient(): SupabaseClient {
             : [
                 {
                   id: "11111111-1111-4111-8111-111111111111",
-                  full_name: "Utilisateur Principal (Test)",
+                  full_name: "Compte Principal",
                   email: null,
                   phone: "+22890000000",
+                  payout_operator: "Mixx by Yas (Togocel)",
+                  payout_phone: "+22890000000",
                   country: "TG",
                   role: "user",
                   phone_verified: true,
                   kyc_status: "verified",
-                  created_at: nowIso(-10),
+                  created_at: nowIso(0),
                   is_active: store.account?.is_active ?? true,
                   is_admin: false,
                   is_primary_session: true,
@@ -1280,14 +1639,6 @@ export function createStubSupabaseClient(): SupabaseClient {
           const nextKyc = String(args.p_kyc_status || "verified");
           if (store.profile && (targetId === store.profile.id || targetId === "11111111-1111-4111-8111-111111111111")) {
             store.profile.kyc_status = nextKyc;
-            store.notifications.unshift({
-              id: uuid(),
-              user_id: userId,
-              title: "Statut de vérification mis à jour",
-              message: `Votre vérification d'identité est maintenant : ${nextKyc}.`,
-              is_read: false,
-              created_at: nowIso(0),
-            });
           } else {
             const extra = store.extra_users.find((u) => u.id === targetId);
             if (extra) extra.kyc_status = nextKyc;
@@ -1308,6 +1659,7 @@ export function createStubSupabaseClient(): SupabaseClient {
             const before = store.wallet.balance;
             const nextBal = Math.max(0, before + delta);
             store.wallet.balance = nextBal;
+            store.wallet.solde = nextBal;
             store.wallet.updated_at = nowIso(0);
             store.wallet_ledger.unshift({
               id: uuid(),
@@ -1324,8 +1676,8 @@ export function createStubSupabaseClient(): SupabaseClient {
             store.notifications.unshift({
               id: uuid(),
               user_id: userId,
-              title: delta >= 0 ? "Wallet crédité" : "Ajustement de solde",
-              message: `${delta >= 0 ? "+" : "-"}${Math.abs(delta).toLocaleString("fr-FR")} FCFA · ${reason}`,
+              title: delta >= 0 ? "Portefeuille crédité" : "Ajustement de solde",
+              message: `${delta >= 0 ? "+" : "-"}${Math.abs(delta).toLocaleString("fr-FR")} F · ${reason}`,
               is_read: false,
               created_at: nowIso(0),
             });
@@ -1340,49 +1692,62 @@ export function createStubSupabaseClient(): SupabaseClient {
           return { data: true, error: null };
         }
 
-        case "admin_list_transactions":
+        case "admin_list_transactions": {
+          runAutoReleaseCheck(store, userId);
           return { data: { items: store.transactions }, error: null };
+        }
 
         case "admin_transaction_action": {
           const tx = store.transactions.find((t) => t.id === args.p_transaction_id);
-          if (!tx) return { data: null, error: { message: "Transaction introuvable." } };
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
           const action = String(args.p_action || "");
           const prev = tx.status;
           const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
 
-          if (action === "completed" || action === "release") {
-            tx.status = "completed";
-            tx.funding_status = "released";
-            tx.updated_at = nowIso(0);
-            if (store.wallet.locked_balance >= escrow) {
-              store.wallet.locked_balance -= escrow;
+          if (action === "ship" || action === "EXPEDIE") {
+            const shippedAt = nowIso(0);
+            const autoReleaseAt = nowIso(72 * 3600 * 1000);
+            tx.status = "delivered";
+            tx.escrow_statut = "EXPEDIE";
+            tx.expedie_at = shippedAt;
+            tx.auto_release_at = autoReleaseAt;
+            tx.updated_at = shippedAt;
+            const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+            if (esc) {
+              esc.statut = "EXPEDIE";
+              esc.expedie_at = shippedAt;
+              esc.auto_release_at = autoReleaseAt;
             }
-            store.transaction_status_history.push({
-              id: uuid(),
-              transaction_id: tx.id,
-              from_status: prev,
-              to_status: "completed",
-              reason: "Fonds libérés par le créateur",
-              created_at: nowIso(0),
-            });
             store.notifications.unshift({
               id: uuid(),
               user_id: userId,
-              title: "Transaction libérée",
-              message: `Les fonds de « ${tx.description} » (${escrow.toLocaleString("fr-FR")} FCFA) ont été libérés.`,
+              title: `Colis expédié — ${tx.commande_id}`,
+              message: `La commande ${tx.commande_id} (${tx.description}) a été marquée expédiée.`,
               is_read: false,
-              created_at: nowIso(0),
+              created_at: shippedAt,
             });
-            pushAudit(store, "tx_admin_released", `Transaction ${tx.description} libérée (${escrow} FCFA)`);
+            pushAudit(store, "tx_marked_shipped", `Commande ${tx.commande_id} marquée EXPEDIE`);
+          } else if (action === "completed" || action === "release") {
+            await settleReleaseToSeller(
+              store,
+              tx,
+              "Fonds libérés vers le numéro vendeur par l'administrateur",
+              userId,
+              args.p_payout_reference
+            );
           } else if (action === "cancelled" || action === "refund") {
             tx.status = "cancelled";
+            tx.escrow_statut = "REMBOURSE";
             tx.funding_status = "refunded";
             tx.updated_at = nowIso(0);
+            const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+            if (esc) esc.statut = "REMBOURSE";
             const before = store.wallet.balance;
             const lockedBefore = store.wallet.locked_balance;
             if (lockedBefore >= escrow) {
               store.wallet.locked_balance -= escrow;
               store.wallet.balance += escrow;
+              store.wallet.solde = store.wallet.balance;
               store.wallet_ledger.unshift({
                 id: uuid(),
                 wallet_id: store.wallet.id,
@@ -1392,7 +1757,7 @@ export function createStubSupabaseClient(): SupabaseClient {
                 balance_after: store.wallet.balance,
                 locked_before: lockedBefore,
                 locked_after: store.wallet.locked_balance,
-                description: `Remboursement admin — ${tx.description}`,
+                description: `Remboursement admin vers portefeuille — ${tx.commande_id}`,
                 created_at: nowIso(0),
               });
             }
@@ -1400,19 +1765,19 @@ export function createStubSupabaseClient(): SupabaseClient {
               id: uuid(),
               transaction_id: tx.id,
               from_status: prev,
-              to_status: "cancelled",
-              reason: "Annulée et remboursée par le créateur",
+              to_status: "REMBOURSE",
+              reason: "Remboursée vers le portefeuille acheteur par l'administrateur",
               created_at: nowIso(0),
             });
             store.notifications.unshift({
               id: uuid(),
               user_id: userId,
-              title: "Transaction remboursée",
-              message: `${escrow.toLocaleString("fr-FR")} FCFA ont été recrédités suite à l'annulation de « ${tx.description} ».`,
+              title: `Remboursement — ${tx.commande_id}`,
+              message: `${escrow.toLocaleString("fr-FR")} F recrédités dans votre portefeuille.`,
               is_read: false,
               created_at: nowIso(0),
             });
-            pushAudit(store, "tx_admin_refunded", `Transaction ${tx.description} annulée & remboursée`);
+            pushAudit(store, "tx_admin_refunded", `Commande ${tx.commande_id} remboursée vers portefeuille acheteur`);
           }
           saveStore(store);
           return { data: true, error: null };
@@ -1425,57 +1790,10 @@ export function createStubSupabaseClient(): SupabaseClient {
           return { data: { items: store.wallet_ledger }, error: null };
 
         case "admin_list_deposits":
-          return { data: { items: store.wallet_ledger.filter((l) => l.entry_type === "deposit") }, error: null };
+          return { data: { items: store.rechargements }, error: null };
 
         case "admin_list_withdrawals":
-          return { data: { items: store.withdrawals }, error: null };
-
-        case "admin_update_withdrawal_status": {
-          const wd = store.withdrawals.find((w) => w.id === args.p_withdrawal_id);
-          if (!wd) return { data: null, error: { message: "Retrait introuvable." } };
-          const nextStatus = String(args.p_status || "completed");
-          const prev = wd.status;
-          wd.status = nextStatus;
-          wd.updated_at = nowIso(0);
-
-          if ((nextStatus === "failed" || nextStatus === "cancelled") && prev === "pending") {
-            const before = store.wallet.balance;
-            const refund = Number(wd.amount || 0);
-            store.wallet.balance += refund;
-            store.wallet_ledger.unshift({
-              id: uuid(),
-              wallet_id: store.wallet.id,
-              entry_type: "withdrawal_refund",
-              amount: refund,
-              balance_before: before,
-              balance_after: store.wallet.balance,
-              locked_before: store.wallet.locked_balance,
-              locked_after: store.wallet.locked_balance,
-              description: `Retrait refusé / recrédité (${wd.provider})`,
-              created_at: nowIso(0),
-            });
-            store.notifications.unshift({
-              id: uuid(),
-              user_id: userId,
-              title: "Retrait annulé",
-              message: `${refund.toLocaleString("fr-FR")} FCFA ont été recrédités sur votre wallet.`,
-              is_read: false,
-              created_at: nowIso(0),
-            });
-          } else if (nextStatus === "completed") {
-            store.notifications.unshift({
-              id: uuid(),
-              user_id: userId,
-              title: "Retrait validé",
-              message: `Votre retrait de ${Number(wd.amount).toLocaleString("fr-FR")} FCFA via ${wd.provider} est envoyé.`,
-              is_read: false,
-              created_at: nowIso(0),
-            });
-          }
-          pushAudit(store, "withdrawal_updated", `Retrait ${wd.id} (${wd.amount} FCFA) → ${nextStatus}`);
-          saveStore(store);
-          return { data: true, error: null };
-        }
+          return { data: { items: store.disbursements }, error: null };
 
         case "admin_list_disputes":
           return { data: { items: store.disputes }, error: null };
@@ -1538,55 +1856,61 @@ export function createStubSupabaseClient(): SupabaseClient {
           if (d) {
             const releaseSeller = args.p_resolution_action === "release_seller";
             d.status = releaseSeller ? "resolved_seller" : "resolved_buyer";
-            d.resolution = args.p_resolution || (releaseSeller ? "Fonds libérés au destinataire" : "Remboursé à l'expéditeur");
+            d.resolution =
+              args.p_resolution ||
+              (releaseSeller
+                ? "Fonds transférés vers le numéro du vendeur après examen admin."
+                : "Montant remboursé vers le portefeuille de l'acheteur.");
             const tx = store.transactions.find((t) => t.id === d.transaction_id);
             if (tx) {
               const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
               const prev = tx.status;
               if (releaseSeller) {
-                tx.status = "completed";
-                tx.funding_status = "released";
-                if (store.wallet.locked_balance >= escrow) store.wallet.locked_balance -= escrow;
+                await settleReleaseToSeller(store, tx, d.resolution, userId, args.p_payout_reference);
               } else {
                 tx.status = "cancelled";
+                tx.escrow_statut = "REMBOURSE";
                 tx.funding_status = "refunded";
+                const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+                if (esc) esc.statut = "REMBOURSE";
                 if (store.wallet.locked_balance >= escrow) {
                   const before = store.wallet.balance;
                   const lockedBefore = store.wallet.locked_balance;
                   store.wallet.locked_balance -= escrow;
                   store.wallet.balance += escrow;
+                  store.wallet.solde = store.wallet.balance;
                   store.wallet_ledger.unshift({
                     id: uuid(),
                     wallet_id: store.wallet.id,
-                    entry_type: "refund",
+                    entry_type: "dispute_refund",
                     amount: escrow,
                     balance_before: before,
                     balance_after: store.wallet.balance,
                     locked_before: lockedBefore,
                     locked_after: store.wallet.locked_balance,
-                    description: `Litige résolu — ${tx.description}`,
+                    description: `Litige résolu (remboursement acheteur) — ${tx.commande_id}`,
                     created_at: nowIso(0),
                   });
                 }
+                tx.updated_at = nowIso(0);
+                store.transaction_status_history.push({
+                  id: uuid(),
+                  transaction_id: tx.id,
+                  from_status: prev,
+                  to_status: "REMBOURSE",
+                  reason: d.resolution,
+                  created_at: nowIso(0),
+                });
+                store.notifications.unshift({
+                  id: uuid(),
+                  user_id: userId,
+                  title: `Litige clôturé — ${tx.commande_id}`,
+                  message: `${escrow.toLocaleString("fr-FR")} F remboursés vers votre portefeuille.`,
+                  is_read: false,
+                  created_at: nowIso(0),
+                });
               }
-              tx.updated_at = nowIso(0);
-              store.transaction_status_history.push({
-                id: uuid(),
-                transaction_id: tx.id,
-                from_status: prev,
-                to_status: tx.status,
-                reason: d.resolution,
-                created_at: nowIso(0),
-              });
             }
-            store.notifications.unshift({
-              id: uuid(),
-              user_id: userId,
-              title: "Litige clôturé",
-              message: d.resolution,
-              is_read: false,
-              created_at: nowIso(0),
-            });
             pushAudit(store, "dispute_resolved", `Litige ${d.id} → ${d.status} (${d.resolution})`);
           }
           saveStore(store);
@@ -1618,7 +1942,14 @@ export function createStubSupabaseClient(): SupabaseClient {
 
         case "admin_list_admin_users":
           return {
-            data: [{ user_id: userId, name: "Créateur Cyenoo", phone: store.profile?.phone || "+22890000000", role: "creator" }],
+            data: [
+              {
+                user_id: userId,
+                name: "Créateur Cyenoo",
+                phone: store.profile?.phone || "+22890000000",
+                role: "creator",
+              },
+            ],
             error: null,
           };
 
@@ -1654,15 +1985,15 @@ export function createStubSupabaseClient(): SupabaseClient {
             ...store.fee_settings,
             commission_percent: args.p_commission_percent ?? store.fee_settings.commission_percent,
             commission_fixed: args.p_commission_fixed ?? store.fee_settings.commission_fixed,
-            fee_payer: args.p_fee_payer ?? store.fee_settings.fee_payer,
+            fee_payer: "seller",
             minimum_fee: args.p_minimum_fee ?? store.fee_settings.minimum_fee,
             maximum_fee: args.p_maximum_fee ?? null,
-            version: Number(store.fee_settings.version || 1) + 1,
+            version: Number(store.fee_settings.version || 2) + 1,
           };
           pushAudit(
             store,
             "fee_settings_updated",
-            `Commission ${store.fee_settings.commission_percent}% + ${store.fee_settings.commission_fixed} FCFA (min ${store.fee_settings.minimum_fee} FCFA)`
+            `Commission escrow ${store.fee_settings.commission_percent}% (prélevée à la libération)`
           );
           saveStore(store);
           return { data: store.fee_settings, error: null };
@@ -1673,17 +2004,22 @@ export function createStubSupabaseClient(): SupabaseClient {
               all_sensitive_tables_rls: true,
               admin_rpc_anon_locked: true,
               service_role_exposed_to_client: false,
-              admin_rpc_security_definer_count: 14,
+              admin_rpc_security_definer_count: 16,
               admin_rpc_anon_execute_count: 0,
-              admin_rpc_authenticated_execute_count: 14,
-              sensitive_tables_rls: { wallets: true, transactions: true, wallet_ledger: true },
-              note: "Mode test local actif — Espace créateur isolé et synchronisé.",
+              admin_rpc_authenticated_execute_count: 16,
+              sensitive_tables_rls: {
+                wallets: true,
+                rechargements: true,
+                transactions_escrow: true,
+                wallet_ledger: true,
+              },
+              note: "Escrow strict & Portefeuille prépayé actifs.",
             },
             error: null,
           };
 
         case "get_public_settings":
-          return { data: { mode: "test_local", currency: "XOF" }, error: null };
+          return { data: { mode: "escrow_v2", currency: "XOF" }, error: null };
 
         default:
           return { data: null, error: null };
@@ -1698,109 +2034,17 @@ export function createStubSupabaseClient(): SupabaseClient {
         const body = opts?.body || {};
         const userId = store.session?.user.id || "11111111-1111-4111-8111-111111111111";
 
-        if (name === "cinetpay-deposit") {
-          if (isFlagEnabled(store, "maintenance_mode", false)) {
-            return { data: { success: false, message: "Plateforme en maintenance temporaire." }, error: null };
-          }
-          if (!isFlagEnabled(store, "deposits_enabled", true)) {
-            return { data: { success: false, message: "Les recharges sont temporairement désactivées." }, error: null };
-          }
-          if (store.account && store.account.is_active === false) {
-            return { data: { success: false, message: "Compte suspendu." }, error: null };
-          }
-          const amount = Number(body.amount || 0);
-          if (body.transaction_id) {
-            const tx = store.transactions.find((t) => t.id === body.transaction_id);
-            if (tx) {
-              tx.status = "funded";
-              tx.funding_status = "funded";
-              tx.updated_at = nowIso(0);
-              store.transaction_status_history.push({
-                id: uuid(),
-                transaction_id: tx.id,
-                from_status: "pending",
-                to_status: "funded",
-                reason: `Paiement direct ${body.provider || "Mobile Money"} simulé (mode test)`,
-                created_at: nowIso(0),
-              });
-            }
-          } else {
-            const before = store.wallet.balance;
-            store.wallet.balance += amount;
-            store.wallet_ledger.unshift({
-              id: uuid(),
-              wallet_id: store.wallet.id,
-              entry_type: "deposit",
-              amount,
-              balance_before: before,
-              balance_after: store.wallet.balance,
-              locked_before: store.wallet.locked_balance,
-              locked_after: store.wallet.locked_balance,
-              description: `Recharge ${body.provider || "Mobile Money"} (mode test)`,
-              created_at: nowIso(0),
-            });
-          }
-          store.notifications.unshift({
-            id: uuid(),
-            user_id: userId,
-            title: "Recharge confirmée (test)",
-            message: `${amount.toLocaleString("fr-FR")} XOF traités via ${body.provider || "Mobile Money"}.`,
-            is_read: false,
-            created_at: nowIso(0),
-          });
-          saveStore(store);
-          return { data: { success: true, message: "Opération test confirmée." }, error: null };
-        }
-
         if (name === "cinetpay-withdraw") {
-          if (isFlagEnabled(store, "maintenance_mode", false)) {
-            return { data: { success: false, message: "Plateforme en maintenance temporaire." }, error: null };
-          }
-          if (!isFlagEnabled(store, "withdrawals_enabled", true)) {
-            return { data: { success: false, message: "Les retraits sont temporairement désactivés." }, error: null };
-          }
-          if (store.account && store.account.is_active === false) {
-            return { data: { success: false, message: "Compte suspendu." }, error: null };
-          }
-          const amount = Number(body.amount || 0);
-          if (amount > store.wallet.balance) {
-            return { data: { success: false, message: "Solde disponible insuffisant." }, error: null };
-          }
-          const before = store.wallet.balance;
-          store.wallet.balance -= amount;
-          store.wallet_ledger.unshift({
-            id: uuid(),
-            wallet_id: store.wallet.id,
-            entry_type: "withdrawal_settled",
-            amount,
-            balance_before: before,
-            balance_after: store.wallet.balance,
-            locked_before: store.wallet.locked_balance,
-            locked_after: store.wallet.locked_balance,
-            description: `Retrait ${body.provider || "Mobile Money"} (mode test)`,
-            created_at: nowIso(0),
-          });
-          store.withdrawals.unshift({
-            id: uuid(),
-            wallet_id: store.wallet.id,
-            user_name: store.profile?.full_name || "Utilisateur Test",
-            phone: body.phone || store.profile?.phone || "+22890000000",
-            provider: body.provider || "Mobile Money",
-            amount,
-            currency: "XOF",
-            status: "completed",
-            created_at: nowIso(0),
-          });
-          store.notifications.unshift({
-            id: uuid(),
-            user_id: userId,
-            title: "Retrait effectué (test)",
-            message: `${amount.toLocaleString("fr-FR")} XOF envoyés vers ${body.phone || "votre numéro"}.`,
-            is_read: false,
-            created_at: nowIso(0),
-          });
-          saveStore(store);
-          return { data: { success: true }, error: null };
+          return {
+            data: {
+              success: false,
+              message:
+                "Retrait manuel désactivé. Les fonds sont transférés automatiquement au numéro Flooz ou Mixx by Yas du vendeur après validation de l'acheteur.",
+            },
+            error: {
+              message: "Retrait manuel désactivé.",
+            },
+          };
         }
 
         if (name === "transaction-action") {
@@ -1808,44 +2052,44 @@ export function createStubSupabaseClient(): SupabaseClient {
             return { data: null, error: { message: "Plateforme en maintenance temporaire." } };
           }
           const tx = store.transactions.find((t) => t.id === body.transaction_id);
-          if (!tx) return { data: null, error: { message: "Transaction introuvable." } };
+          if (!tx) return { data: null, error: { message: "Commande introuvable." } };
           const action = String(body.action || "");
-          if (action === "open_dispute" && !isFlagEnabled(store, "disputes_enabled", true)) {
-            return { data: null, error: { message: "L'ouverture de litige est temporairement désactivée." } };
-          }
-          const prev = tx.status;
 
-          if (action === "open_dispute") {
-            tx.status = "disputed";
-            store.disputes.unshift({
-              id: uuid(),
-              transaction_id: tx.id,
-              opened_by: userId,
-              opened_by_name: store.profile?.full_name || "Utilisateur Test",
-              opened_by_phone: store.profile?.phone || "+22890000000",
-              reason: body.reason || "Litige ouvert",
-              description: body.reason || "Litige ouvert en mode test",
-              status: "open",
-              resolution: null,
-              created_at: nowIso(0),
-            });
-          } else {
-            tx.status = action;
-            if (action === "completed" && store.wallet.locked_balance >= Number(tx.escrow_amount ?? tx.amount)) {
-              store.wallet.locked_balance -= Number(tx.escrow_amount ?? tx.amount);
-            }
+          // RÈGLE CRITIQUE 1 : Cancellation forbidden once blocked!
+          if (action === "cancel" || action === "cancelled") {
+            return {
+              data: null,
+              error: {
+                message: "Impossible d'annuler une commande une fois les fonds bloqués en escrow.",
+              },
+            };
           }
-          tx.updated_at = nowIso(0);
-          store.transaction_status_history.push({
-            id: uuid(),
-            transaction_id: tx.id,
-            from_status: prev,
-            to_status: tx.status,
-            reason: body.reason || "Action effectuée",
-            created_at: nowIso(0),
-          });
-          saveStore(store);
-          return { data: { success: true }, error: null };
+
+          if (action === "open_dispute" || action === "disputed") {
+            const client = createStubSupabaseClient();
+            const res = await client.rpc("open_escrow_dispute", {
+              p_transaction_id: tx.id,
+              p_category: body.category || "Produits non reçus",
+              p_description: body.reason || body.description || "Problème signalé",
+              p_evidence_url: body.evidence_url || null,
+            });
+            return { data: { success: !res.error, data: res.data }, error: res.error };
+          }
+
+          if (action === "delivered" || action === "ship" || action === "EXPEDIE") {
+            const client = createStubSupabaseClient();
+            const res = await client.rpc("mark_escrow_shipped", { p_transaction_id: tx.id });
+            return { data: { success: !res.error, data: res.data }, error: res.error };
+          }
+
+          if (action === "completed" || action === "release" || action === "LIBERE") {
+            const client = createStubSupabaseClient();
+            const res = await client.rpc("release_escrow_payment", {
+              p_transaction_id: tx.id,
+              p_payout_reference: body.payout_reference || undefined,
+            });
+            return { data: { success: !res.error, data: res.data }, error: res.error };
+          }
         }
 
         return { data: { success: true }, error: null };

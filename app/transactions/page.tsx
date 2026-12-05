@@ -6,10 +6,10 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   CheckCircle2,
-  Clock,
   Plus,
   Search,
   ShieldCheck,
+  Truck,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
@@ -17,60 +17,69 @@ import { createClient } from "@/lib/supabase/client";
 
 type Transaction = {
   id: string;
+  commande_id?: string;
   description: string;
   amount: number | string;
   buyer_total?: number | string | null;
   commission: number | string;
   currency: string;
   status: string;
+  escrow_statut?: string;
   seller_phone: string;
   recipient_operator?: string | null;
   created_at: string;
 };
 
-type FilterKey = "all" | "active" | "completed" | "disputed";
+type FilterKey = "all" | "bloque" | "expedie" | "disputed" | "libere";
 
 const labels: Record<string, string> = {
+  BLOQUE: "Payé & Bloqué",
+  EXPEDIE: "Expédié",
+  LIBERE: "Libéré",
+  LITIGE: "Litige",
+  REMBOURSE: "Remboursé",
   pending: "En attente",
-  funded: "Sécurisée",
-  delivered: "Confirmée",
-  completed: "Terminée",
+  funded: "Payé & Bloqué",
+  delivered: "Expédié",
+  completed: "Libéré",
   disputed: "Litige",
-  cancelled: "Annulée",
+  cancelled: "Remboursé",
 };
 
 const filterTabs: { key: FilterKey; label: string }[] = [
   { key: "all", label: "Toutes" },
-  { key: "active", label: "Sécurisées" },
-  { key: "completed", label: "Terminées" },
+  { key: "bloque", label: "Bloquées" },
+  { key: "expedie", label: "Expédiées" },
   { key: "disputed", label: "Litiges" },
+  { key: "libere", label: "Libérées" },
 ];
+
+function effectiveEscrow(tx: Transaction) {
+  if (tx.escrow_statut) return tx.escrow_statut;
+  if (tx.status === "delivered") return "EXPEDIE";
+  if (tx.status === "completed") return "LIBERE";
+  if (tx.status === "disputed") return "LITIGE";
+  if (tx.status === "cancelled") return "REMBOURSE";
+  return "BLOQUE";
+}
 
 function statusClass(status: string) {
   return `sp-status sp-status-${status}`;
 }
 
-function txTone(status: string) {
-  if (status === "completed" || status === "delivered") return "green";
-  if (status === "pending") return "amber";
-  if (status === "disputed") return "rose";
-  if (status === "cancelled") return "muted";
+function txTone(escrow: string) {
+  if (escrow === "LIBERE") return "green";
+  if (escrow === "EXPEDIE") return "amber";
+  if (escrow === "LITIGE") return "rose";
+  if (escrow === "REMBOURSE") return "muted";
   return "";
 }
 
-function TxIcon({ status }: { status: string }) {
-  if (status === "completed" || status === "delivered") {
-    return <CheckCircle2 size={20} strokeWidth={2.3} />;
-  }
-  if (status === "pending") {
-    return <Clock size={20} strokeWidth={2.3} />;
-  }
-  if (status === "disputed") {
-    return <AlertTriangle size={20} strokeWidth={2.3} />;
-  }
-  if (status === "funded") {
-    return <ShieldCheck size={20} strokeWidth={2.3} />;
-  }
+function TxIcon({ escrow }: { escrow: string }) {
+  if (escrow === "LIBERE") return <CheckCircle2 size={20} strokeWidth={2.3} />;
+  if (escrow === "EXPEDIE") return <Truck size={20} strokeWidth={2.3} />;
+  if (escrow === "LITIGE") return <AlertTriangle size={20} strokeWidth={2.3} />;
+  if (escrow === "BLOQUE") return <ShieldCheck size={20} strokeWidth={2.3} />;
   return <ArrowLeftRight size={20} strokeWidth={2.3} />;
 }
 
@@ -93,19 +102,19 @@ export default function TransactionsPage() {
         const { data, error: queryError } = await supabase
           .from("transactions")
           .select(
-            "id,description,amount,buyer_total,commission,currency,status,seller_phone,recipient_operator,created_at"
+            "id,commande_id,description,amount,buyer_total,commission,currency,status,escrow_statut,seller_phone,recipient_operator,created_at"
           )
           .order("created_at", { ascending: false });
         if (queryError) throw queryError;
         if (active) setTransactions((data ?? []) as Transaction[]);
       } catch (err) {
         if (active)
-          setError(err instanceof Error ? err.message : "Impossible de charger les transactions.");
+          setError(err instanceof Error ? err.message : "Impossible de charger les commandes.");
       } finally {
         if (active) setLoading(false);
       }
     };
-    load();
+    void load();
     return () => {
       active = false;
     };
@@ -114,17 +123,18 @@ export default function TransactionsPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return transactions.filter((tx) => {
-      if (filter === "active" && tx.status !== "funded" && tx.status !== "pending") return false;
-      if (filter === "completed" && tx.status !== "completed" && tx.status !== "delivered")
-        return false;
-      if (filter === "disputed" && tx.status !== "disputed" && tx.status !== "cancelled")
-        return false;
+      const esc = effectiveEscrow(tx);
+      if (filter === "bloque" && esc !== "BLOQUE") return false;
+      if (filter === "expedie" && esc !== "EXPEDIE") return false;
+      if (filter === "disputed" && esc !== "LITIGE" && esc !== "REMBOURSE") return false;
+      if (filter === "libere" && esc !== "LIBERE") return false;
       if (!q) return true;
       return (
         tx.description.toLowerCase().includes(q) ||
+        (tx.commande_id || "").toLowerCase().includes(q) ||
         tx.seller_phone.toLowerCase().includes(q) ||
         (tx.recipient_operator || "").toLowerCase().includes(q) ||
-        (labels[tx.status] || tx.status).toLowerCase().includes(q)
+        (labels[esc] || esc).toLowerCase().includes(q)
       );
     });
   }, [transactions, query, filter]);
@@ -154,8 +164,8 @@ export default function TransactionsPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une transaction…"
-            aria-label="Rechercher une transaction"
+            placeholder="Rechercher commande, vendeur…"
+            aria-label="Rechercher une commande"
           />
           {query && (
             <button
@@ -209,11 +219,11 @@ export default function TransactionsPage() {
             <div className="sp-empty-icon">
               <ArrowLeftRight size={22} strokeWidth={2} />
             </div>
-            <strong>{query ? "Aucun résultat" : "Aucune transaction"}</strong>
+            <strong>{query ? "Aucun résultat" : "Aucune commande escrow"}</strong>
             <span>
               {query
                 ? "Essayez un autre mot-clé ou réinitialisez le filtre."
-                : "Vos transferts protégés apparaîtront ici."}
+                : "Rechargez votre portefeuille puis passez une commande protégée."}
             </span>
             {!query && (
               <button
@@ -222,7 +232,7 @@ export default function TransactionsPage() {
                 onClick={() => router.push("/transactions/new")}
               >
                 <Plus size={18} strokeWidth={2.4} />
-                <span>Envoyer</span>
+                <span>Commander</span>
               </button>
             )}
           </section>
@@ -230,34 +240,39 @@ export default function TransactionsPage() {
 
         {!loading && !error && filtered.length > 0 && (
           <section className="sp-transaction-list">
-            {filtered.map((tx) => (
-              <button
-                type="button"
-                className="sp-transaction-row"
-                key={tx.id}
-                onClick={() => router.push(`/transactions/${tx.id}`)}
-              >
-                <span className={`sp-tx-icon${txTone(tx.status) ? ` ${txTone(tx.status)}` : ""}`}>
-                  <TxIcon status={tx.status} />
-                </span>
-                <span className="sp-tx-main">
-                  <strong>{tx.description}</strong>
-                  <small>
-                    {tx.seller_phone} ·{" "}
-                    {new Date(tx.created_at).toLocaleDateString("fr-FR", {
-                      day: "2-digit",
-                      month: "short",
-                    })}
-                  </small>
-                </span>
-                <span className="sp-tx-side">
-                  <strong className="tabular-nums sp-total">
-                    {formatMoney(tx.buyer_total ?? tx.amount)}
-                  </strong>
-                  <small className={statusClass(tx.status)}>{labels[tx.status] ?? tx.status}</small>
-                </span>
-              </button>
-            ))}
+            {filtered.map((tx) => {
+              const esc = effectiveEscrow(tx);
+              const tone = txTone(esc);
+              return (
+                <button
+                  type="button"
+                  className="sp-transaction-row"
+                  key={tx.id}
+                  onClick={() => router.push(`/transactions/${tx.id}`)}
+                >
+                  <span className={`sp-tx-icon${tone ? ` ${tone}` : ""}`}>
+                    <TxIcon escrow={esc} />
+                  </span>
+                  <span className="sp-tx-main">
+                    <strong>{tx.description}</strong>
+                    <small>
+                      {tx.commande_id ? `${tx.commande_id} · ` : ""}
+                      {tx.seller_phone} ·{" "}
+                      {new Date(tx.created_at).toLocaleDateString("fr-FR", {
+                        day: "2-digit",
+                        month: "short",
+                      })}
+                    </small>
+                  </span>
+                  <span className="sp-tx-side">
+                    <strong className="tabular-nums sp-total">
+                      {formatMoney(tx.buyer_total ?? tx.amount)}
+                    </strong>
+                    <small className={statusClass(tx.status)}>{labels[esc] ?? esc}</small>
+                  </span>
+                </button>
+              );
+            })}
           </section>
         )}
       </section>

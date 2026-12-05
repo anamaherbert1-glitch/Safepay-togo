@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Bell, Home, User } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Bell, Home, ScanLine, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getNotificationSoundEnabled, getTheme, type CyenooTheme } from "@/lib/preferences";
 import { playNotificationSound } from "@/lib/notificationSound";
@@ -10,6 +10,7 @@ import { useCyenooLanguage } from "@/lib/i18n";
 import { AmbientArtwork } from "@/components/ui/AmbientArtwork";
 import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { CyenooLockScreen } from "@/components/auth/CyenooLockScreen";
+import { QrScannerModal } from "@/components/ui/QrScannerModal";
 
 const PROFILE_FLAG = "cyenoo-profile-complete";
 const BIO_FLAG = "cyenoo-biometric-unlocked";
@@ -56,10 +57,9 @@ function fallbackPath(pathname: string) {
 
 function headerTitle(pathname: string, en: boolean) {
   if (pathname.startsWith("/wallet/deposit")) return en ? "Top up" : "Recharger";
-  if (pathname.startsWith("/wallet/withdraw")) return en ? "Withdraw" : "Retirer";
-  if (pathname.startsWith("/wallet")) return "Wallet";
-  if (pathname.startsWith("/transactions/new")) return en ? "New transfer" : "Nouvel envoi";
-  if (pathname.startsWith("/transactions/")) return en ? "Transfer details" : "Détails";
+  if (pathname.startsWith("/wallet")) return "Portefeuille";
+  if (pathname.startsWith("/transactions/new")) return en ? "New order" : "Nouvelle commande";
+  if (pathname.startsWith("/transactions/")) return en ? "Order details" : "Détails escrow";
   if (pathname.startsWith("/transactions")) return "Transactions";
   if (pathname.startsWith("/notifications")) return "Notifications";
   if (pathname.startsWith("/profile")) return en ? "Profile" : "Profil";
@@ -86,16 +86,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const [lockUserName, setLockUserName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(() => memoryAvatarUrl);
+  const [headerBalance, setHeaderBalance] = useState<number | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
 
-  const items = [
+  const leftItems = [
     { href: "/dashboard", label: en ? "Home" : "Accueil", Icon: Home },
     { href: "/transactions", label: "Transactions", Icon: ArrowLeftRight },
+  ];
+  const rightItems = [
     { href: "/notifications", label: "Notifications", Icon: Bell },
     { href: "/profile", label: en ? "Profile" : "Profil", Icon: User },
   ];
 
   useEffect(() => {
-    items.forEach((item) => {
+    [...leftItems, ...rightItems].forEach((item) => {
       if (item.href !== pathname) {
         try {
           router.prefetch(item.href);
@@ -113,6 +117,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     let active = true;
     let notificationChannel: any = null;
     const supabase = createClient();
+
+    const syncTopBalance = async () => {
+      try {
+        const { data } = await supabase.rpc("get_my_wallet");
+        if (active && data && typeof (data as { balance?: number }).balance === "number") {
+          setHeaderBalance(Number((data as { balance: number }).balance));
+        }
+      } catch {}
+    };
 
     const load = async () => {
       if (!canFastAuthorizeSync()) {
@@ -171,17 +184,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         setAuthorized(true);
         setChecking(false);
 
-        // Check if biometric / PIN lock is active and needs unlock for this session
+        // Enforce 72h auto-release & sync header balance cleanly
+        void Promise.resolve(supabase.rpc("check_auto_release_escrow")).catch(() => {});
+        void fetch("/api/escrow/auto-release", { method: "POST" }).catch(() => {});
+        void syncTopBalance();
+
         if (
           typeof window !== "undefined" &&
           sessionStorage.getItem(BIO_FLAG) !== "1" &&
           sessionStorage.getItem("cyenoo-biometric-unlocked") !== "1"
         ) {
           void Promise.resolve(
-            Promise.all([
-              supabase.rpc("get_my_security"),
-              supabase.rpc("get_my_profile"),
-            ])
+            Promise.all([supabase.rpc("get_my_security"), supabase.rpc("get_my_profile")])
           )
             .then(([secRes, profRes]) => {
               if (!active) return;
@@ -264,6 +278,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         else document.documentElement.dataset.theme = theme;
       }
     };
+    const onStoreUpdated = () => {
+      void syncTopBalance();
+    };
     const clearBiometricOnPageHide = () => {
       try {
         sessionStorage.removeItem(BIO_FLAG);
@@ -279,6 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
     window.addEventListener("cyenoo-theme-updated", onThemeUpdated);
+    window.addEventListener("cyenoo-store-updated", onStoreUpdated);
     window.addEventListener("cyenoo-lock-app", onLockApp);
     window.addEventListener("pagehide", clearBiometricOnPageHide);
     return () => {
@@ -287,6 +305,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (notificationChannel) void supabase.removeChannel(notificationChannel);
       window.removeEventListener("cyenoo-avatar-updated", onAvatarUpdated);
       window.removeEventListener("cyenoo-theme-updated", onThemeUpdated);
+      window.removeEventListener("cyenoo-store-updated", onStoreUpdated);
       window.removeEventListener("cyenoo-lock-app", onLockApp);
       window.removeEventListener("pagehide", clearBiometricOnPageHide);
     };
@@ -340,17 +359,53 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ArrowLeft size={20} strokeWidth={2.35} aria-hidden="true" />
           </button>
           <strong>{headerTitle(pathname, en)}</strong>
-          <span className="sp-header-spacer" />
+          <button
+            type="button"
+            className="sp-header-balance tabular-nums"
+            onClick={() => navigate("/wallet")}
+            aria-label="Solde portefeuille"
+          >
+            {headerBalance !== null ? `${Math.round(headerBalance).toLocaleString("fr-FR")} F` : "— F"}
+          </button>
         </header>
       )}
       <main className={`sp-content${pathname === "/profile" || pathname === "/support" ? " sp-content-bleed" : ""}`}>
         {children}
       </main>
       <nav className="sp-bottom-nav" aria-label={en ? "Main navigation" : "Navigation principale"}>
-        {items.map(({ href, label, Icon }) => {
+        {leftItems.map(({ href, label, Icon }) => {
+          const active = pathname === href;
+          return (
+            <button
+              key={href}
+              className={active ? "active" : ""}
+              onClick={() => navigate(href)}
+              aria-current={active ? "page" : undefined}
+            >
+              <span aria-hidden="true">
+                <Icon size={25} strokeWidth={active ? 2.75 : 2.4} />
+              </span>
+              <small>{label}</small>
+            </button>
+          );
+        })}
+
+        <div className="sp-nav-qr-slot">
+          <button
+            type="button"
+            className="sp-nav-qr-btn"
+            onClick={() => setQrOpen(true)}
+            aria-label="Scanner un QR code"
+            title="Scanner un QR code"
+          >
+            <ScanLine size={26} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+          <small>Scanner</small>
+        </div>
+
+        {rightItems.map(({ href, label, Icon }) => {
           const isProfile = href === "/profile";
-          const active =
-            pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
+          const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <button
               key={href}
@@ -362,7 +417,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {isProfile && avatarUrl ? (
                   <img src={avatarUrl} alt="" onError={() => setAvatarUrl("")} />
                 ) : (
-                  <Icon size={26} strokeWidth={active ? 2.75 : 2.4} />
+                  <Icon size={25} strokeWidth={active ? 2.75 : 2.4} />
                 )}
               </span>
               <small>{label}</small>
@@ -370,6 +425,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
+
+      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </div>
   );
 }

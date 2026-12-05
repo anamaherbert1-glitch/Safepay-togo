@@ -33,12 +33,8 @@ const FLAG_META: Record<string, { label: string; desc: string; danger?: boolean 
     desc: "Autoriser la création de nouvelles transactions escrow.",
   },
   deposits_enabled: {
-    label: "Recharges Mobile Money",
-    desc: "Autoriser l'ajout de fonds dans le wallet.",
-  },
-  withdrawals_enabled: {
-    label: "Retraits Mobile Money",
-    desc: "Autoriser les demandes de retrait vers Mixx by Yas / Moov Money.",
+    label: "Recharges Mobile Money (Webhook)",
+    desc: "Autoriser le rechargement du portefeuille prépayé via Flooz / Mixx by Yas.",
   },
   disputes_enabled: {
     label: "Ouverture de litiges",
@@ -268,18 +264,18 @@ export function AdminSystemSection({
 
             <div className="cs-card" style={{ background: "var(--cs-surface-muted)", display: "grid", gap: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-                <span style={{ color: "var(--cs-muted)" }}>Montant saisi</span>
+                <span style={{ color: "var(--cs-muted)" }}>Bloqué depuis portefeuille acheteur</span>
                 <strong className="tabular-nums">{formatFcfa(previewAmount)}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-                <span style={{ color: "var(--cs-muted)" }}>Commission Cyenoo</span>
+                <span style={{ color: "var(--cs-muted)" }}>Commission Entreprise Cyenoo</span>
                 <strong className="tabular-nums" style={{ color: "var(--cs-accent)" }}>
                   {formatFcfa(simFee)}
                 </strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, paddingTop: 10, borderTop: "1px solid var(--cs-border)" }}>
-                <span>Total à payer affiché</span>
-                <strong className="tabular-nums">{formatFcfa(simBuyerTotal)}</strong>
+                <span>Net versé au vendeur (Mobile Money)</span>
+                <strong className="tabular-nums">{formatFcfa(Math.max(0, simBuyerTotal - simFee))}</strong>
               </div>
             </div>
           </section>

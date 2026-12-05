@@ -10,6 +10,8 @@ export type AdminOverviewStats = {
   commissions_total: number;
   escrow_locked: number;
   wallet_balance: number;
+  rechargements_count?: number;
+  disbursements_count?: number;
 };
 
 export type TimeseriesPoint = {
@@ -23,6 +25,8 @@ export type AdminUserItem = {
   id: string;
   full_name: string | null;
   phone: string;
+  payout_operator?: string;
+  payout_phone?: string;
   country: string;
   role: string;
   kyc_status: string;
@@ -35,16 +39,51 @@ export type AdminUserItem = {
 
 export type AdminTxItem = {
   id: string;
+  commande_id?: string;
   description: string;
+  buyer_phone?: string;
   seller_phone: string;
   seller_country: string;
   amount: number;
   commission: number;
   buyer_total: number;
+  seller_net?: number;
   currency: string;
   status: string;
+  escrow_statut?: string;
   recipient_operator: string;
+  payout_operator?: string;
+  payout_phone?: string;
+  payout_reference?: string;
+  payout_status?: string;
   payment_source: string;
+  created_at: string;
+};
+
+export type AdminRechargeItem = {
+  id: string;
+  montant: number;
+  operateur: string;
+  telephone: string;
+  statut: string;
+  reference_operateur: string;
+  aggregateur?: string;
+  created_at: string;
+  confirmed_at?: string | null;
+};
+
+export type AdminDisbursementItem = {
+  id: string;
+  commande_id: string;
+  transaction_id: string;
+  vendeur_telephone: string;
+  vendeur_operateur: string;
+  montant_brut: number;
+  commission_cyenoo: number;
+  montant_vendeur: number;
+  payout_reference: string;
+  statut: string;
+  reason?: string;
   created_at: string;
 };
 
@@ -71,10 +110,13 @@ export type AdminLedgerItem = {
 export type AdminDisputeItem = {
   id: string;
   transaction_id: string;
+  commande_id?: string;
   opened_by_name: string;
   opened_by_phone: string;
+  category?: string;
   reason: string;
   description: string;
+  evidence_url?: string | null;
   status: string;
   resolution: string | null;
   created_at: string;

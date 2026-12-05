@@ -11,9 +11,12 @@
   "dependencies": {
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
+    "@types/qrcode": "^1.5.6",
+    "jsqr": "^1.4.0",
     "libphonenumber-js": "latest",
     "lucide-react": "^1.87.0",
     "next": "latest",
+    "qrcode": "^1.5.4",
     "react": "latest",
     "react-dom": "latest"
   },

@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import {
   ArrowDownLeft,
-  ArrowUpRight,
   ChevronRight,
   FileText,
   History,
@@ -17,21 +16,14 @@ import { AppShell } from "@/components/navigation/AppShell";
 const services = [
   {
     title: "Recharger",
-    description: "Alimenter votre wallet via Mobile Money",
+    description: "Alimenter votre portefeuille via Flooz ou Mixx by Yas",
     color: "orange",
     href: "/wallet/deposit",
     Icon: ArrowDownLeft,
   },
   {
-    title: "Retirer",
-    description: "Transférer vers Mobile Money",
-    color: "violet",
-    href: "/wallet/withdraw",
-    Icon: ArrowUpRight,
-  },
-  {
-    title: "Envoyer",
-    description: "Paiement ou transfert protégé",
+    title: "Commander",
+    description: "Paiement bloqué en escrow jusqu'à réception",
     color: "green",
     href: "/transactions/new",
     Icon: Send,

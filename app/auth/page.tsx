@@ -212,7 +212,9 @@ export default function AuthPage() {
       }
       setStep("profile");
       notice(
-        en ? "Phone verified. Complete your profile." : "Téléphone vérifié. Complétez votre nom pour continuer.",
+        en
+          ? "Phone verified. Enter your full name to continue."
+          : "Téléphone vérifié. Entrez votre nom complet pour continuer.",
         "success"
       );
     } catch (err) {
@@ -242,10 +244,24 @@ export default function AuthPage() {
     try {
       const s = createClient();
       const { error: metaError } = await withTimeout(
-        s.auth.updateUser({ data: { full_name: name, country: countryCode, role: "user" } })
+        s.auth.updateUser({
+          data: {
+            full_name: name,
+            country: countryCode,
+            role: "user",
+            payout_operator: "Mixx by Yas (Togocel)",
+            payout_phone: phoneE164,
+          },
+        })
       );
       if (metaError) throw metaError;
-      const { data: rawData, error } = await withTimeout(s.rpc("bootstrap_user_account", { p_role: "user" }));
+      const { data: rawData, error } = await withTimeout(
+        s.rpc("bootstrap_user_account", {
+          p_role: "user",
+          p_payout_operator: "Mixx by Yas (Togocel)",
+          p_payout_phone: phoneE164,
+        })
+      );
       if (error) throw error;
       const data = Array.isArray(rawData) ? rawData[0] : rawData;
       if (!data?.onboarding_complete) throw new Error("Le compte n’a pas pu être finalisé.");

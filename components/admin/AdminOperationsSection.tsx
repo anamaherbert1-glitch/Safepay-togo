@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Truck,
   UserCheck,
   UserX,
   Wallet,
@@ -17,10 +18,11 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  type AdminDisbursementItem,
   type AdminLedgerItem,
+  type AdminRechargeItem,
   type AdminTxItem,
   type AdminUserItem,
-  type AdminWithdrawalItem,
   formatDateTime,
   formatFcfa,
 } from "./types";
@@ -29,7 +31,8 @@ type Props = {
   initialTab?: string;
   users: AdminUserItem[];
   transactions: AdminTxItem[];
-  withdrawals: AdminWithdrawalItem[];
+  rechargements: AdminRechargeItem[];
+  disbursements: AdminDisbursementItem[];
   ledger: AdminLedgerItem[];
   onRefresh: () => Promise<void>;
   notifyToast: (msg: string, isError?: boolean) => void;
@@ -39,20 +42,20 @@ export function AdminOperationsSection({
   initialTab = "users",
   users,
   transactions,
-  withdrawals,
+  rechargements,
+  disbursements,
   ledger,
   onRefresh,
   notifyToast,
 }: Props) {
-  const [subtab, setSubtab] = useState<"users" | "transactions" | "withdrawals">(
-    initialTab === "transactions" || initialTab === "withdrawals" ? initialTab : "users"
+  const [subtab, setSubtab] = useState<"users" | "transactions" | "rechargements">(
+    initialTab === "transactions" || initialTab === "rechargements" ? initialTab : "users"
   );
   const [search, setSearch] = useState("");
   const [txFilter, setTxFilter] = useState("all");
   const [selectedUser, setSelectedUser] = useState<AdminUserItem | null>(null);
   const [selectedTx, setSelectedTx] = useState<AdminTxItem | null>(null);
 
-  // User wallet adjustment & direct notif state
   const [walletDelta, setWalletDelta] = useState("");
   const [walletReason, setWalletReason] = useState("Crédit promotionnel créateur");
   const [notifTitle, setNotifTitle] = useState("");
@@ -66,6 +69,7 @@ export function AdminOperationsSection({
       (u) =>
         (u.full_name || "").toLowerCase().includes(q) ||
         u.phone.toLowerCase().includes(q) ||
+        (u.payout_phone || "").toLowerCase().includes(q) ||
         u.country.toLowerCase().includes(q)
     );
   }, [users, search]);
@@ -77,6 +81,7 @@ export function AdminOperationsSection({
       if (!q) return true;
       return (
         t.description.toLowerCase().includes(q) ||
+        (t.commande_id || "").toLowerCase().includes(q) ||
         t.seller_phone.toLowerCase().includes(q) ||
         (t.recipient_operator || "").toLowerCase().includes(q)
       );
@@ -139,8 +144,8 @@ export function AdminOperationsSection({
     setWalletDelta("");
     notifyToast(
       sign > 0
-        ? `+${formatFcfa(raw)} crédités sur le wallet.`
-        : `-${formatFcfa(raw)} débités du wallet.`
+        ? `+${formatFcfa(raw)} crédités sur le portefeuille.`
+        : `-${formatFcfa(raw)} débités du portefeuille.`
     );
     await onRefresh();
     setSelectedUser((prev) =>
@@ -176,39 +181,51 @@ export function AdminOperationsSection({
     await onRefresh();
   }
 
-  async function interveneTransaction(tx: AdminTxItem, action: "completed" | "cancelled") {
+  async function interveneTransaction(tx: AdminTxItem, action: "ship" | "completed" | "cancelled") {
     setBusy(true);
-    const s = createClient();
-    const { error } = await s.rpc("admin_transaction_action", {
-      p_transaction_id: tx.id,
-      p_action: action,
-    });
-    setBusy(false);
-    if (error) {
-      notifyToast(error.message, true);
-      return;
-    }
-    notifyToast(action === "completed" ? "Fonds libérés au destinataire." : "Transaction annulée et remboursée.");
-    setSelectedTx(null);
-    await onRefresh();
-  }
+    try {
+      let payoutRef: string | undefined;
+      if (action === "completed") {
+        const disbRes = await fetch("/api/escrow/disburse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            commande_id: tx.commande_id || `#${tx.id.slice(0, 6)}`,
+            vendeur_telephone: tx.payout_phone || tx.seller_phone,
+            vendeur_operateur: tx.payout_operator || tx.recipient_operator || "Mixx by Yas (Togocel)",
+            montant_total: Number(tx.amount),
+            commission_percent: 3,
+          }),
+        });
+        const disbJson = await disbRes.json();
+        if (!disbRes.ok || !disbJson?.success) {
+          throw new Error(disbJson?.error || "Échec du transfert vers le vendeur.");
+        }
+        payoutRef = disbJson.payout_reference;
+      }
 
-  async function decideWithdrawal(w: AdminWithdrawalItem, status: "completed" | "failed") {
-    setBusy(true);
-    const s = createClient();
-    const { error } = await s.rpc("admin_update_withdrawal_status", {
-      p_withdrawal_id: w.id,
-      p_status: status,
-    });
-    setBusy(false);
-    if (error) {
-      notifyToast(error.message, true);
-      return;
+      const s = createClient();
+      const { error } = await s.rpc("admin_transaction_action", {
+        p_transaction_id: tx.id,
+        p_action: action,
+        p_payout_reference: payoutRef,
+      });
+      if (error) throw error;
+
+      notifyToast(
+        action === "ship"
+          ? "Commande marquée expédiée (compte à rebours 72h activé)."
+          : action === "completed"
+            ? "Fonds libérés directement vers le numéro Mobile Money du vendeur."
+            : "Commande remboursée vers le portefeuille de l'acheteur."
+      );
+      setSelectedTx(null);
+      await onRefresh();
+    } catch (err) {
+      notifyToast(err instanceof Error ? err.message : "Action impossible.", true);
+    } finally {
+      setBusy(false);
     }
-    notifyToast(
-      status === "completed" ? "Retrait approuvé et marqué envoyé." : "Retrait refusé et montant recrédité."
-    );
-    await onRefresh();
   }
 
   return (
@@ -231,16 +248,16 @@ export function AdminOperationsSection({
             className={`cs-tab${subtab === "transactions" ? " active" : ""}`}
             onClick={() => setSubtab("transactions")}
           >
-            Transactions &amp; Escrow ({transactions.length})
+            Commandes Escrow ({transactions.length})
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={subtab === "withdrawals"}
-            className={`cs-tab${subtab === "withdrawals" ? " active" : ""}`}
-            onClick={() => setSubtab("withdrawals")}
+            aria-selected={subtab === "rechargements"}
+            className={`cs-tab${subtab === "rechargements" ? " active" : ""}`}
+            onClick={() => setSubtab("rechargements")}
           >
-            Retraits &amp; Ledger ({withdrawals.length})
+            Webhooks &amp; Transferts ({rechargements.length + disbursements.length})
           </button>
         </div>
 
@@ -252,8 +269,8 @@ export function AdminOperationsSection({
             onChange={(e) => setSearch(e.target.value)}
             placeholder={
               subtab === "users"
-                ? "Rechercher nom, téléphone, pays…"
-                : "Rechercher objet, numéro, opérateur…"
+                ? "Rechercher nom, téléphone, retrait…"
+                : "Rechercher commande #ID, objet, numéro…"
             }
           />
         </div>
@@ -266,10 +283,10 @@ export function AdminOperationsSection({
               <thead>
                 <tr>
                   <th>Utilisateur</th>
-                  <th>Pays</th>
+                  <th>Retrait Vendeur</th>
                   <th>KYC</th>
                   <th>État</th>
-                  <th className="cs-num">Solde Wallet</th>
+                  <th className="cs-num">Solde</th>
                   <th className="cs-num">Escrow</th>
                   <th className="cs-num">Action</th>
                 </tr>
@@ -290,7 +307,14 @@ export function AdminOperationsSection({
                           {u.phone}
                         </span>
                       </td>
-                      <td>{u.country}</td>
+                      <td>
+                        <strong style={{ display: "block", fontSize: 12.5 }}>
+                          {u.payout_operator || "Mixx by Yas"}
+                        </strong>
+                        <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                          {u.payout_phone || u.phone}
+                        </span>
+                      </td>
                       <td>
                         <span className={`cs-status ${u.kyc_status === "verified" ? "success" : u.kyc_status === "rejected" ? "danger" : "warning"}`}>
                           {u.kyc_status === "verified" ? "Vérifié" : u.kyc_status === "rejected" ? "Refusé" : "En attente"}
@@ -331,11 +355,11 @@ export function AdminOperationsSection({
           <div className="cs-tabs">
             {[
               { key: "all", label: "Toutes" },
-              { key: "funded", label: "Sécurisées" },
-              { key: "pending", label: "En attente" },
+              { key: "funded", label: "Payées & Bloquées" },
+              { key: "delivered", label: "Expédiées" },
               { key: "disputed", label: "Litiges" },
-              { key: "completed", label: "Terminées" },
-              { key: "cancelled", label: "Annulées" },
+              { key: "completed", label: "Libérées" },
+              { key: "cancelled", label: "Remboursées" },
             ].map((f) => (
               <button
                 key={f.key}
@@ -352,12 +376,12 @@ export function AdminOperationsSection({
             <table className="cs-table">
               <thead>
                 <tr>
-                  <th>Transaction</th>
-                  <th>Destinataire</th>
+                  <th>Commande</th>
+                  <th>Vendeur</th>
                   <th>Opérateur</th>
-                  <th>Statut</th>
+                  <th>Statut Escrow</th>
                   <th className="cs-num">Montant</th>
-                  <th className="cs-num">Frais</th>
+                  <th className="cs-num">Commission 3%</th>
                   <th className="cs-num">Contrôle</th>
                 </tr>
               </thead>
@@ -365,27 +389,32 @@ export function AdminOperationsSection({
                 {filteredTx.length === 0 ? (
                   <tr>
                     <td colSpan={7} style={{ textAlign: "center", padding: 32, color: "var(--cs-muted)" }}>
-                      Aucune transaction dans ce filtre.
+                      Aucune commande dans ce filtre.
                     </td>
                   </tr>
                 ) : (
                   filteredTx.map((tx) => (
                     <tr key={tx.id}>
                       <td>
-                        <strong style={{ display: "block" }}>{tx.description}</strong>
+                        <strong style={{ display: "block" }}>
+                          {tx.commande_id ? `${tx.commande_id} · ` : ""}
+                          {tx.description}
+                        </strong>
                         <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>{formatDateTime(tx.created_at)}</span>
                       </td>
                       <td className="tabular-nums">{tx.seller_phone}</td>
-                      <td>{tx.recipient_operator || "Wallet"}</td>
+                      <td>{tx.recipient_operator || "Mixx by Yas"}</td>
                       <td>
                         {tx.status === "completed" ? (
-                          <span className="cs-status success"><CheckCircle2 size={15} /> Terminée</span>
+                          <span className="cs-status success"><CheckCircle2 size={15} /> Libéré</span>
+                        ) : tx.status === "delivered" ? (
+                          <span className="cs-status warning"><Truck size={15} /> Expédié</span>
                         ) : tx.status === "funded" ? (
-                          <span className="cs-status info"><ShieldCheck size={15} /> Sécurisée</span>
+                          <span className="cs-status info"><ShieldCheck size={15} /> Payé &amp; Bloqué</span>
                         ) : tx.status === "disputed" ? (
                           <span className="cs-status danger"><AlertTriangle size={15} /> Litige</span>
                         ) : tx.status === "cancelled" ? (
-                          <span className="cs-status muted">Annulée</span>
+                          <span className="cs-status muted">Remboursé</span>
                         ) : (
                           <span className="cs-status warning"><Clock size={15} /> En attente</span>
                         )}
@@ -410,13 +439,15 @@ export function AdminOperationsSection({
         </section>
       )}
 
-      {subtab === "withdrawals" && (
+      {subtab === "rechargements" && (
         <div style={{ display: "grid", gap: 18 }}>
           <section className="cs-card">
             <div className="cs-card-head">
               <div>
-                <h2 className="cs-card-title">File des retraits Mobile Money</h2>
-                <p className="cs-card-sub">Validez ou refusez les demandes de retrait en attente</p>
+                <h2 className="cs-card-title">Rechargements Webhook (Flooz &amp; Mixx by Yas)</h2>
+                <p className="cs-card-sub">
+                  Seule la confirmation webhook valide l&apos;ajout de fonds (lecture seule)
+                </p>
               </div>
             </div>
 
@@ -424,64 +455,48 @@ export function AdminOperationsSection({
               <table className="cs-table">
                 <thead>
                   <tr>
-                    <th>Utilisateur</th>
-                    <th>Opérateur</th>
+                    <th>Référence</th>
+                    <th>Opérateur &amp; Tél</th>
+                    <th>Agrégateur</th>
                     <th>Statut</th>
                     <th className="cs-num">Montant</th>
-                    <th className="cs-num">Décision</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {withdrawals.length === 0 ? (
+                  {rechargements.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ textAlign: "center", padding: 28, color: "var(--cs-muted)" }}>
-                        Aucun retrait enregistré.
+                      <td colSpan={5} style={{ textAlign: "center", padding: 24, color: "var(--cs-muted)" }}>
+                        Aucun rechargement enregistré.
                       </td>
                     </tr>
                   ) : (
-                    withdrawals.map((w) => (
-                      <tr key={w.id}>
+                    rechargements.map((r) => (
+                      <tr key={r.id}>
                         <td>
-                          <strong style={{ display: "block" }}>{w.user_name}</strong>
-                          <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                            {w.phone} · {formatDateTime(w.created_at)}
+                          <strong className="tabular-nums" style={{ display: "block" }}>
+                            {r.reference_operateur}
+                          </strong>
+                          <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                            {formatDateTime(r.created_at)}
                           </span>
                         </td>
-                        <td>{w.provider}</td>
                         <td>
-                          {w.status === "completed" ? (
-                            <span className="cs-status success"><CheckCircle2 size={15} /> Envoyé</span>
-                          ) : w.status === "failed" || w.status === "cancelled" ? (
-                            <span className="cs-status danger"><XCircle size={15} /> Refusé</span>
+                          <strong style={{ display: "block" }}>{r.operateur}</strong>
+                          <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                            {r.telephone}
+                          </span>
+                        </td>
+                        <td>{r.aggregateur || "webhook"}</td>
+                        <td>
+                          {r.statut === "CONFIRME" ? (
+                            <span className="cs-status success"><CheckCircle2 size={15} /> CONFIRME</span>
+                          ) : r.statut === "ECHOUE" ? (
+                            <span className="cs-status danger"><XCircle size={15} /> ECHOUE</span>
                           ) : (
-                            <span className="cs-status warning"><Clock size={15} /> En attente</span>
+                            <span className="cs-status warning"><Clock size={15} /> EN_ATTENTE</span>
                           )}
                         </td>
-                        <td className="cs-num" style={{ fontWeight: 700 }}>{formatFcfa(w.amount)}</td>
-                        <td className="cs-num">
-                          {w.status === "pending" ? (
-                            <div className="cs-row-actions">
-                              <button
-                                type="button"
-                                className="cs-btn cs-btn-success cs-btn-sm"
-                                disabled={busy}
-                                onClick={() => void decideWithdrawal(w, "completed")}
-                              >
-                                Valider
-                              </button>
-                              <button
-                                type="button"
-                                className="cs-btn cs-btn-danger cs-btn-sm"
-                                disabled={busy}
-                                onClick={() => void decideWithdrawal(w, "failed")}
-                              >
-                                Refuser
-                              </button>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>Traité</span>
-                          )}
-                        </td>
+                        <td className="cs-num" style={{ fontWeight: 700 }}>{formatFcfa(r.montant)}</td>
                       </tr>
                     ))
                   )}
@@ -493,7 +508,65 @@ export function AdminOperationsSection({
           <section className="cs-card">
             <div className="cs-card-head">
               <div>
-                <h2 className="cs-card-title">Grand livre Wallet (Ledger)</h2>
+                <h2 className="cs-card-title">Transferts automatiques Vendeurs (Disbursements)</h2>
+                <p className="cs-card-sub">
+                  Versements directs vers Flooz / Mixx by Yas après validation ou auto-libération 72h
+                </p>
+              </div>
+            </div>
+
+            <div className="cs-table-wrap">
+              <table className="cs-table">
+                <thead>
+                  <tr>
+                    <th>Commande</th>
+                    <th>Vendeur Mobile Money</th>
+                    <th>Référence Payout</th>
+                    <th className="cs-num">Brut</th>
+                    <th className="cs-num">Comm. Cyenoo</th>
+                    <th className="cs-num">Net Vendeur</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {disbursements.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: "center", padding: 24, color: "var(--cs-muted)" }}>
+                        Aucun transfert vendeur exécuté.
+                      </td>
+                    </tr>
+                  ) : (
+                    disbursements.map((d) => (
+                      <tr key={d.id}>
+                        <td>
+                          <strong style={{ display: "block" }}>{d.commande_id}</strong>
+                          <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                            {formatDateTime(d.created_at)}
+                          </span>
+                        </td>
+                        <td>
+                          <strong style={{ display: "block" }}>{d.vendeur_operateur}</strong>
+                          <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                            {d.vendeur_telephone}
+                          </span>
+                        </td>
+                        <td className="tabular-nums" style={{ fontSize: 12.5 }}>{d.payout_reference}</td>
+                        <td className="cs-num">{formatFcfa(d.montant_brut)}</td>
+                        <td className="cs-num" style={{ color: "var(--cs-accent)" }}>
+                          {formatFcfa(d.commission_cyenoo)}
+                        </td>
+                        <td className="cs-num" style={{ fontWeight: 700 }}>{formatFcfa(d.montant_vendeur)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="cs-card">
+            <div className="cs-card-head">
+              <div>
+                <h2 className="cs-card-title">Grand livre Portefeuille (Ledger)</h2>
                 <p className="cs-card-sub">Historique comptable immuable des mouvements</p>
               </div>
             </div>
@@ -511,7 +584,7 @@ export function AdminOperationsSection({
                 <tbody>
                   {ledger.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ textAlign: "center", padding: 28, color: "var(--cs-muted)" }}>
+                      <td colSpan={5} style={{ textAlign: "center", padding: 24, color: "var(--cs-muted)" }}>
                         Aucun mouvement comptable.
                       </td>
                     </tr>
@@ -542,7 +615,7 @@ export function AdminOperationsSection({
               <div>
                 <h2 className="cs-card-title">{selectedUser.full_name || "Utilisateur"}</h2>
                 <p className="cs-card-sub tabular-nums">
-                  {selectedUser.phone} · {selectedUser.country}
+                  {selectedUser.phone} · Retrait : {selectedUser.payout_operator || "Mixx by Yas"} ({selectedUser.payout_phone || selectedUser.phone})
                 </p>
               </div>
               <button
@@ -598,7 +671,7 @@ export function AdminOperationsSection({
             <div className="cs-card" style={{ display: "grid", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Wallet size={17} color="var(--cs-accent)" />
-                <strong style={{ fontSize: 14 }}>Ajustement manuel du wallet</strong>
+                <strong style={{ fontSize: 14 }}>Ajustement manuel du portefeuille</strong>
               </div>
               <label className="cs-field">
                 <span>Montant (FCFA)</span>
@@ -673,10 +746,13 @@ export function AdminOperationsSection({
 
       {selectedTx && (
         <div className="cs-backdrop" onClick={() => setSelectedTx(null)}>
-          <aside className="cs-drawer" onClick={(e) => e.stopPropagation()} aria-label="Inspection transaction">
+          <aside className="cs-drawer" onClick={(e) => e.stopPropagation()} aria-label="Inspection commande">
             <div className="cs-drawer-head">
               <div>
-                <h2 className="cs-card-title">{selectedTx.description}</h2>
+                <h2 className="cs-card-title">
+                  {selectedTx.commande_id ? `${selectedTx.commande_id} · ` : ""}
+                  {selectedTx.description}
+                </h2>
                 <p className="cs-card-sub">{formatDateTime(selectedTx.created_at)}</p>
               </div>
               <button
@@ -690,34 +766,44 @@ export function AdminOperationsSection({
 
             <div className="cs-card" style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-                <span style={{ color: "var(--cs-muted)" }}>Destinataire</span>
-                <strong className="tabular-nums">{selectedTx.seller_phone}</strong>
+                <span style={{ color: "var(--cs-muted)" }}>Numéro retrait vendeur</span>
+                <strong className="tabular-nums">{selectedTx.payout_phone || selectedTx.seller_phone}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
                 <span style={{ color: "var(--cs-muted)" }}>Opérateur</span>
-                <strong>{selectedTx.recipient_operator || "Wallet"}</strong>
+                <strong>{selectedTx.payout_operator || selectedTx.recipient_operator || "Mixx by Yas"}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-                <span style={{ color: "var(--cs-muted)" }}>Montant transféré</span>
+                <span style={{ color: "var(--cs-muted)" }}>Montant bloqué</span>
                 <strong className="tabular-nums">{formatFcfa(selectedTx.amount)}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-                <span style={{ color: "var(--cs-muted)" }}>Commission Cyenoo</span>
+                <span style={{ color: "var(--cs-muted)" }}>Commission Cyenoo (3%)</span>
                 <strong className="tabular-nums">{formatFcfa(selectedTx.commission)}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, paddingTop: 8, borderTop: "1px solid var(--cs-border)" }}>
-                <span>Total payé</span>
-                <strong className="tabular-nums">{formatFcfa(selectedTx.buyer_total || selectedTx.amount)}</strong>
+                <span>Net versé au vendeur</span>
+                <strong className="tabular-nums">
+                  {formatFcfa(selectedTx.seller_net ?? Math.max(0, Number(selectedTx.amount) - Number(selectedTx.commission)))}
+                </strong>
               </div>
             </div>
 
-            {(selectedTx.status === "funded" || selectedTx.status === "pending" || selectedTx.status === "disputed") && (
+            {(selectedTx.status === "funded" || selectedTx.status === "delivered" || selectedTx.status === "disputed") && (
               <div className="cs-card" style={{ display: "grid", gap: 10 }}>
                 <strong style={{ fontSize: 14 }}>Intervention créateur sur l&apos;escrow</strong>
-                <p className="cs-card-sub" style={{ marginTop: 0 }}>
-                  Ces actions débloquent ou remboursent immédiatement les fonds dans le portefeuille de l&apos;utilisateur.
-                </p>
                 <div style={{ display: "grid", gap: 8 }}>
+                  {selectedTx.status === "funded" && (
+                    <button
+                      type="button"
+                      className="cs-btn cs-btn-secondary"
+                      disabled={busy}
+                      onClick={() => void interveneTransaction(selectedTx, "ship")}
+                    >
+                      <Truck size={16} />
+                      <span>Marquer comme expédié (Vendeur)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="cs-btn cs-btn-success"
@@ -725,7 +811,7 @@ export function AdminOperationsSection({
                     onClick={() => void interveneTransaction(selectedTx, "completed")}
                   >
                     <CheckCircle2 size={16} />
-                    <span>Libérer la commande au destinataire</span>
+                    <span>Transférer vers le numéro du vendeur</span>
                   </button>
                   <button
                     type="button"
@@ -734,7 +820,7 @@ export function AdminOperationsSection({
                     onClick={() => void interveneTransaction(selectedTx, "cancelled")}
                   >
                     <XCircle size={16} />
-                    <span>Annuler &amp; rembourser l&apos;expéditeur</span>
+                    <span>Rembourser vers le portefeuille acheteur</span>
                   </button>
                 </div>
               </div>
