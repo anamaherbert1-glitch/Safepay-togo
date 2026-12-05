@@ -14,29 +14,36 @@
 .sp-language-switcher button svg{display:block;width:18px;height:12px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
 @media(max-height:700px){.auth-screen .auth-content{padding-top:18px;padding-bottom:24px}}
 
-/* Remove the back control from authentication headers; keep brand centered */
-.auth-screen .auth-header{position:relative;justify-content:flex-end!important}
-.auth-screen .auth-header>strong{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
-.auth-screen .auth-header .sp-language-switcher{margin-left:auto;position:relative;z-index:1}
-.auth-screen .auth-back-button{display:none!important}
-
-
-/* Final auth layout: lower the white card toward center + fully remove back button */
-.auth-screen {
-  position: relative !important;
-  min-height: 100svh !important;
-}
+/* Auth header: Cyenoo à gauche, langue à droite, pas de bouton retour */
 .auth-screen .auth-header {
   position: absolute !important;
   inset: 0 0 auto 0 !important;
   z-index: 5 !important;
   min-height: 64px !important;
   width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 14px 16px !important;
   pointer-events: none !important;
 }
-.auth-screen .auth-header > strong,
-.auth-screen .auth-header .sp-language-switcher {
+.auth-screen .auth-header > strong {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  transform: none !important;
+  margin: 0 !important;
+  white-space: nowrap;
   pointer-events: auto !important;
+}
+.auth-screen .auth-header .sp-language-switcher {
+  margin-left: auto !important;
+  position: relative !important;
+  z-index: 1 !important;
+  pointer-events: auto !important;
+}
+.auth-screen .auth-back-button {
+  display: none !important;
 }
 /* Hide every possible back control in the auth header */
 .auth-screen .auth-header > button,
@@ -53,37 +60,41 @@
   pointer-events: none !important;
   visibility: hidden !important;
 }
+
+/* Carte inscription : un peu remontée pour être bien centrée verticalement */
+.auth-screen {
+  position: relative !important;
+  min-height: 100svh !important;
+}
 .auth-screen .auth-content {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   width: 100% !important;
   min-height: 100svh !important;
-  /* More space under the header so the white card sits lower / more centered */
-  padding: 130px 16px 72px !important;
+  padding: 96px 16px 64px !important;
   margin: 0 !important;
 }
 .auth-screen .auth-card {
   width: 100% !important;
   margin: 0 !important;
-  /* Push the card further down toward the visual center */
-  transform: translateY(80px) !important;
+  transform: translateY(28px) !important;
 }
 @media (max-height: 700px) {
   .auth-screen .auth-content {
-    padding-top: 100px !important;
-    padding-bottom: 56px !important;
+    padding-top: 80px !important;
+    padding-bottom: 48px !important;
   }
   .auth-screen .auth-card {
-    transform: translateY(48px) !important;
+    transform: translateY(16px) !important;
   }
 }
 @media (max-height: 600px) {
   .auth-screen .auth-content {
-    padding-top: 84px !important;
-    padding-bottom: 40px !important;
+    padding-top: 72px !important;
+    padding-bottom: 36px !important;
   }
   .auth-screen .auth-card {
-    transform: translateY(28px) !important;
+    transform: translateY(8px) !important;
   }
 }
