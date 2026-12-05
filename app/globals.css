@@ -58,7 +58,7 @@
 .auth-screen .auth-card {
   width: 100% !important;
   margin: 0 !important;
-  transform: translateY(0) !important;
+  transform: translateY(46px) !important;
 }
 @media (max-height: 700px) {
   .auth-screen .auth-content {
