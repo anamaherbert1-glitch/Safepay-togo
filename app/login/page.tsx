@@ -1,6 +1,6 @@
-import { CountryFlag } from "@/lib/flags";
 "use client";
 
+import { CountryFlag } from "@/lib/flags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
