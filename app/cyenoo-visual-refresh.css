@@ -78,3 +78,29 @@ body{background:radial-gradient(ellipse at 8% 0%,rgba(118,87,246,.09),transparen
 .sp-dashboard-greeting~.sp-title~.sp-balance-card~.sp-quick-actions+.sp-section-card{margin-top:28px!important}
 .sp-action svg,.service-icon svg,.sp-bottom-nav svg{stroke:currentColor}
 .sp-tx-side .sp-status{font-weight:800}
+
+/* Public onboarding and authentication contrast correction */
+.cy-entry .onboarding-logo strong,
+.cy-entry .cy-entry-copy h1{color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important}
+.cy-entry .cy-entry-copy p{color:#D8E2F5!important;-webkit-text-fill-color:#D8E2F5!important;opacity:1!important}
+.cy-entry .cy-entry-copy .auth-kicker{color:#78A8FF!important;-webkit-text-fill-color:#78A8FF!important;opacity:1!important}
+.cy-entry .onboarding-secondary{color:#78A8FF!important;-webkit-text-fill-color:#78A8FF!important;opacity:1!important}
+.cy-entry .onboarding-primary{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.auth-screen .auth-header>strong{color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;font-weight:850!important}
+.auth-screen .auth-card{background:#fff!important;color:#172033!important}
+.auth-screen .auth-card h1{color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important}
+.auth-screen .auth-card .sp-muted{color:#596579!important;-webkit-text-fill-color:#596579!important;opacity:1!important}
+.auth-screen .auth-card .auth-footer{color:#596579!important}
+.auth-screen .auth-card .auth-footer button{color:#155EEF!important;-webkit-text-fill-color:#155EEF!important}
+.auth-screen .phone-row select{color:#172033!important;-webkit-text-fill-color:#172033!important;background:#F1F4FA!important;border:1px solid #DCE3EF!important;opacity:1!important;font-weight:750!important;min-width:0!important}
+.auth-screen .phone-row select option{color:#172033!important;background:#fff!important}
+.auth-screen .phone-row input{color:#172033!important;-webkit-text-fill-color:#172033!important;background:#F1F4FA!important;opacity:1!important}
+.auth-screen .phone-row input::placeholder{color:#7A8497!important;-webkit-text-fill-color:#7A8497!important;opacity:1!important}
+.auth-screen .phone-country-meta{color:#596579!important;-webkit-text-fill-color:#596579!important;opacity:1!important}
+.auth-screen .sp-form label{color:#263247!important;opacity:1!important}
+.auth-screen .auth-card .sp-form>p:first-child{margin:0 0 18px!important;line-height:1.45!important;font-size:14px!important}
+.auth-screen .auth-card h1{font-size:clamp(25px,6vw,31px)!important;line-height:1.18!important;letter-spacing:-.7px!important;margin:0 0 20px!important}
+.auth-screen .phone-row{grid-template-columns:112px minmax(0,1fr)!important;gap:9px!important}
+.auth-screen .phone-row select,.auth-screen .phone-row input{min-height:54px!important;border-radius:15px!important;padding:0 12px!important}
+.auth-screen .safepay-primary{color:#fff!important;-webkit-text-fill-color:#fff!important}
+@media(max-width:370px){.auth-screen .phone-row{grid-template-columns:104px minmax(0,1fr)!important}}
