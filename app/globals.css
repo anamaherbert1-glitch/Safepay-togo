@@ -4,7 +4,7 @@
 /* Center authentication card and show actual SVG flags */
 .auth-screen{display:flex;flex-direction:column;min-height:100svh}
 .auth-screen .auth-header{flex:0 0 auto;min-height:64px}
-.auth-screen .auth-content{flex:1; steem:flex;align-items:center;justify-content:center;padding:24px 16px max(56px,7vh)}
+.auth-screen .auth-content{flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px max(56px,7vh)}
 .auth-screen .auth-card{width:100%;margin:0}
 .phone-row{position:relative;grid-template-columns:112px minmax(0,1fr)}
 .phone-country-flag{position:absolute;z-index:3;left:13px;top:50%;transform:translateY(-50%);width:25px;height:17px;overflow:hidden;border-radius:3px;box-shadow:0 0 0 1px rgba(15,23,42,.12);pointer-events:none}
