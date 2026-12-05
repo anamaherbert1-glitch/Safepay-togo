@@ -128,7 +128,7 @@ export function AdminCreatorShell() {
       setAuthReady(true);
       try {
         const savedPin = window.localStorage.getItem(CREATOR_PIN_KEY);
-        if (savedPin && /^\\d{6}$/.test(savedPin)) setCreatorPin(savedPin);
+        if (savedPin && /^\d{6}$/.test(savedPin)) setCreatorPin(savedPin);
         if (window.sessionStorage.getItem(CREATOR_LOCKED_KEY) === "1" && savedPin) setLocked(true);
       } catch {}
     };
@@ -217,6 +217,7 @@ export function AdminCreatorShell() {
   }, [days]);
 
   useEffect(() => {
+    if (!authorized) return;
     void refreshAll();
     const onStore = () => void refreshAll();
     const onStorage = (e: StorageEvent) => {
