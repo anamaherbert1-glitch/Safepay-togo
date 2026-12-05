@@ -1,5 +1,6 @@
-import { CountryFlag } from "@/lib/flags";
 "use client";
+
+import { CountryFlag } from "@/lib/flags";
 import { useEffect, useState } from "react";
 import { getLanguage, setLanguage, type CyenooLanguage } from "@/lib/preferences";
 
