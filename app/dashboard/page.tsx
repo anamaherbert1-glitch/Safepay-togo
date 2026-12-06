@@ -253,135 +253,141 @@ export default function DashboardPage() {
 
         <h1 className="sp-title">{en ? "Your money, made simple." : "Votre argent, simplement."}</h1>
 
-        <section className="sp-balance-card" aria-label={en ? "Wallet balance" : "Solde du portefeuille"}>
-          <CardLineArtwork />
-          <div className="sp-balance-top">
-            <span>{en ? "Total balance" : "Solde total"}</span>
-            <button
-              type="button"
-              className="sp-eye"
-              aria-label={balanceVisible ? (en ? "Hide balance" : "Masquer le solde") : en ? "Show balance" : "Afficher le solde"}
-              aria-pressed={balanceVisible}
-              onClick={toggleBalance}
-              disabled={biometricBusy}
-            >
-              {balanceVisible ? <Eye size={19} strokeWidth={2.2} /> : <EyeOff size={19} strokeWidth={2.2} />}
-            </button>
-          </div>
-          <div className="sp-total tabular-nums">
-            {balanceVisible
-              ? wallet
-                ? formatMoney(Number(wallet.balance) + Number(wallet.locked_balance), currency, en)
-                : "—"
-              : "••••••"}
-          </div>
-          <div className="sp-balance-meta">
-            <div>
-              <span>{en ? "Available" : "Disponible"}</span>
-              <strong className="tabular-nums">
-                {balanceVisible ? (wallet ? formatMoney(Number(wallet.balance), currency, en) : "—") : "••••"}
-              </strong>
-            </div>
-            <div>
-              <span>{en ? "In escrow" : "Sécurisé"}</span>
-              <strong className="tabular-nums">
-                {balanceVisible ? (wallet ? formatMoney(Number(wallet.locked_balance), currency, en) : "—") : "••••"}
-              </strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="sp-quick-actions" aria-label={en ? "Quick actions" : "Actions rapides"}>
-          <button type="button" className="sp-action" onClick={() => router.push("/wallet/deposit")}>
-            <span className="sp-action-icon green">
-              <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
-            </span>
-            <span>{en ? "Top up" : "Recharger"}</span>
-          </button>
-          <button type="button" className="sp-action" onClick={() => router.push("/transactions/new")}>
-            <span className="sp-action-icon blue">
-              <Send size={21} strokeWidth={2.4} aria-hidden="true" />
-            </span>
-            <span>{en ? "Send" : "Envoyer"}</span>
-          </button>
-          <button type="button" className="sp-action" onClick={() => router.push("/transactions")}>
-            <span className="sp-action-icon violet">
-              <ArrowDownLeft size={24} strokeWidth={2.5} aria-hidden="true" />
-            </span>
-            <span>{en ? "Receive" : "Recevoir"}</span>
-          </button>
-          <button type="button" className="sp-action" onClick={() => router.push("/services")}>
-            <span className="sp-action-icon orange">
-              <LayoutGrid size={21} strokeWidth={2.4} aria-hidden="true" />
-            </span>
-            <span>{en ? "Services" : "Services"}</span>
-          </button>
-        </section>
-
-        <PromoCarousel en={en} />
-
-        <section className="sp-recent-lower" aria-label={en ? "Recent activity" : "Activité récente"}>
-          <div className="sp-section-head">
-            <h2 className="sp-open-heading">{en ? "Recent activity" : "Activité récente"}</h2>
-            <button
-              className="sp-section-add"
-              type="button"
-              onClick={() => router.push("/transactions/new")}
-              aria-label={en ? "New transfer" : "Nouvel envoi"}
-              title={en ? "New transfer" : "Nouvel envoi"}
-            >
-              <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
-            </button>
-          </div>
-          {loadingRecent ? (
-            <div className="sp-page-loading" style={{ minHeight: 88 }}>
-              <CyenooLoader size={46} />
-            </div>
-          ) : recent.length === 0 ? (
-            <div className="sp-empty-state">
-              <div className="sp-empty-icon">
-                <Wallet size={22} strokeWidth={2.1} aria-hidden="true" />
+        <div className="sp-home-layout">
+          <div className="sp-home-primary">
+            <section className="sp-balance-card" aria-label={en ? "Wallet balance" : "Solde du portefeuille"}>
+              <CardLineArtwork />
+              <div className="sp-balance-top">
+                <span>{en ? "Total balance" : "Solde total"}</span>
+                <button
+                  type="button"
+                  className="sp-eye"
+                  aria-label={balanceVisible ? (en ? "Hide balance" : "Masquer le solde") : en ? "Show balance" : "Afficher le solde"}
+                  aria-pressed={balanceVisible}
+                  onClick={toggleBalance}
+                  disabled={biometricBusy}
+                >
+                  {balanceVisible ? <Eye size={19} strokeWidth={2.2} /> : <EyeOff size={19} strokeWidth={2.2} />}
+                </button>
               </div>
-              <strong>{en ? "No activity yet" : "Aucune opération"}</strong>
-              <span>{en ? "Your transfers will appear here." : "Vos envois et réceptions apparaîtront ici."}</span>
-            </div>
-          ) : (
-            <div className="sp-transaction-list">
-              {recent.map((tx) => {
-                const tone = txTone(tx.status);
-                return (
-                  <button
-                    type="button"
-                    className="sp-transaction-row"
-                    key={tx.id}
-                    onClick={() => setSelectedTx(tx)}
-                  >
-                    <span className={`sp-tx-icon${tone ? ` ${tone}` : ""}`}>
-                      <TxStatusIcon status={tx.status} />
-                    </span>
-                    <span className="sp-tx-main">
-                      <strong>{tx.description}</strong>
-                      <small>
-                        {new Date(tx.created_at).toLocaleDateString(en ? "en-US" : "fr-FR", {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </small>
-                    </span>
-                    <span className="sp-tx-side">
-                      <strong className="tabular-nums">{formatMoney(Number(tx.amount), tx.currency, en)}</strong>
-                      <small className={`sp-status sp-status-${tx.status}`}>
-                        {en ? (statusLabelsEn[tx.status] ?? tx.status) : (statusLabels[tx.status] ?? tx.status)}
-                      </small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+              <div className="sp-total tabular-nums">
+                {balanceVisible
+                  ? wallet
+                    ? formatMoney(Number(wallet.balance) + Number(wallet.locked_balance), currency, en)
+                    : "—"
+                  : "••••••"}
+              </div>
+              <div className="sp-balance-meta">
+                <div>
+                  <span>{en ? "Available" : "Disponible"}</span>
+                  <strong className="tabular-nums">
+                    {balanceVisible ? (wallet ? formatMoney(Number(wallet.balance), currency, en) : "—") : "••••"}
+                  </strong>
+                </div>
+                <div>
+                  <span>{en ? "In escrow" : "Sécurisé"}</span>
+                  <strong className="tabular-nums">
+                    {balanceVisible ? (wallet ? formatMoney(Number(wallet.locked_balance), currency, en) : "—") : "••••"}
+                  </strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="sp-quick-actions" aria-label={en ? "Quick actions" : "Actions rapides"}>
+              <button type="button" className="sp-action" onClick={() => router.push("/wallet/deposit")}>
+                <span className="sp-action-icon green">
+                  <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
+                </span>
+                <span>{en ? "Top up" : "Recharger"}</span>
+              </button>
+              <button type="button" className="sp-action" onClick={() => router.push("/transactions/new")}>
+                <span className="sp-action-icon blue">
+                  <Send size={21} strokeWidth={2.4} aria-hidden="true" />
+                </span>
+                <span>{en ? "Send" : "Envoyer"}</span>
+              </button>
+              <button type="button" className="sp-action" onClick={() => router.push("/transactions")}>
+                <span className="sp-action-icon violet">
+                  <ArrowDownLeft size={24} strokeWidth={2.5} aria-hidden="true" />
+                </span>
+                <span>{en ? "Receive" : "Recevoir"}</span>
+              </button>
+              <button type="button" className="sp-action" onClick={() => router.push("/services")}>
+                <span className="sp-action-icon orange">
+                  <LayoutGrid size={21} strokeWidth={2.4} aria-hidden="true" />
+                </span>
+                <span>{en ? "Services" : "Services"}</span>
+              </button>
+            </section>
+          </div>
+
+          <div className="sp-home-secondary">
+            <PromoCarousel en={en} />
+
+            <section className="sp-recent-lower" aria-label={en ? "Recent activity" : "Activité récente"}>
+              <div className="sp-section-head">
+                <h2 className="sp-open-heading">{en ? "Recent activity" : "Activité récente"}</h2>
+                <button
+                  className="sp-section-add"
+                  type="button"
+                  onClick={() => router.push("/transactions/new")}
+                  aria-label={en ? "New transfer" : "Nouvel envoi"}
+                  title={en ? "New transfer" : "Nouvel envoi"}
+                >
+                  <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
+                </button>
+              </div>
+              {loadingRecent ? (
+                <div className="sp-page-loading" style={{ minHeight: 88 }}>
+                  <CyenooLoader size={46} />
+                </div>
+              ) : recent.length === 0 ? (
+                <div className="sp-empty-state">
+                  <div className="sp-empty-icon">
+                    <Wallet size={22} strokeWidth={2.1} aria-hidden="true" />
+                  </div>
+                  <strong>{en ? "No activity yet" : "Aucune opération"}</strong>
+                  <span>{en ? "Your transfers will appear here." : "Vos envois et réceptions apparaîtront ici."}</span>
+                </div>
+              ) : (
+                <div className="sp-transaction-list">
+                  {recent.map((tx) => {
+                    const tone = txTone(tx.status);
+                    return (
+                      <button
+                        type="button"
+                        className="sp-transaction-row"
+                        key={tx.id}
+                        onClick={() => setSelectedTx(tx)}
+                      >
+                        <span className={`sp-tx-icon${tone ? ` ${tone}` : ""}`}>
+                          <TxStatusIcon status={tx.status} />
+                        </span>
+                        <span className="sp-tx-main">
+                          <strong>{tx.description}</strong>
+                          <small>
+                            {new Date(tx.created_at).toLocaleDateString(en ? "en-US" : "fr-FR", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </small>
+                        </span>
+                        <span className="sp-tx-side">
+                          <strong className="tabular-nums">{formatMoney(Number(tx.amount), tx.currency, en)}</strong>
+                          <small className={`sp-status sp-status-${tx.status}`}>
+                            {en ? (statusLabelsEn[tx.status] ?? tx.status) : (statusLabels[tx.status] ?? tx.status)}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
 
         {error && (
           <p className="sp-error" role="alert">

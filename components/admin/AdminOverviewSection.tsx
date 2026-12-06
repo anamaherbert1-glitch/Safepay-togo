@@ -206,19 +206,8 @@ export function AdminOverviewSection({
           ) : (
             <div style={{ display: "grid", gap: 10 }}>
               {openDisputes.slice(0, 2).map((d) => (
-                <div
-                  key={d.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "12px 14px",
-                    borderRadius: 11,
-                    border: "1px solid var(--cs-border)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                <div key={d.id} className="cs-priority-row">
+                  <div className="cs-priority-info">
                     <AlertTriangle size={18} color="#dc2626" style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ display: "block", fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -241,19 +230,8 @@ export function AdminOverviewSection({
               ))}
 
               {pendingRechargements.slice(0, 2).map((r) => (
-                <div
-                  key={r.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "12px 14px",
-                    borderRadius: 11,
-                    border: "1px solid var(--cs-border)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                <div key={r.id} className="cs-priority-row">
+                  <div className="cs-priority-info">
                     <Wallet size={18} color="#d97706" style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <strong className="tabular-nums" style={{ display: "block", fontSize: 13.5 }}>
@@ -276,19 +254,8 @@ export function AdminOverviewSection({
               ))}
 
               {openTickets.slice(0, 2).map((t) => (
-                <div
-                  key={t.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "12px 14px",
-                    borderRadius: 11,
-                    border: "1px solid var(--cs-border)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                <div key={t.id} className="cs-priority-row">
+                  <div className="cs-priority-info">
                     <Headphones size={18} color="#0284c7" style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ display: "block", fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

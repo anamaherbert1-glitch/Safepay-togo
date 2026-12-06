@@ -333,8 +333,7 @@ export function AdminMediationSection({
                     </p>
                   </div>
                   <select
-                    className="cs-select"
-                    style={{ width: 150, minHeight: 36 }}
+                    className="cs-select cs-ticket-select"
                     value={selectedTicket.status}
                     disabled={busy}
                     onChange={(e) => void updateTicketStatus(e.target.value)}
@@ -372,7 +371,7 @@ export function AdminMediationSection({
                   })}
                 </div>
 
-                <div style={{ display: "flex", gap: 8, paddingTop: 10, borderTop: "1px solid var(--cs-border)" }}>
+                <div className="cs-reply-bar">
                   <input
                     className="cs-input"
                     value={replyText}

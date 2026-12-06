@@ -4,10 +4,10 @@ import "./globals.css";
 import "./safepay-fixes.css";
 import "./safepay-settings.css";
 import "./safepay-polish.css";
-import "./safepay-responsive.css";
 import "./safepay-theme.css";
 import "./cyenoo-contrast.css";
 import "./cyenoo-layout.css";
+import "./safepay-responsive.css";
 import PwaRegister from "@/components/PwaRegister";
 
 const jakarta = Plus_Jakarta_Sans({

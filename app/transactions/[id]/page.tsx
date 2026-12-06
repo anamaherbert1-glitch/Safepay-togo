@@ -415,8 +415,7 @@ export default function TransactionDetailPage() {
             <div className="sp-action-stack">
               <button
                 type="button"
-                className="safepay-primary cyenoo-primary"
-                style={{ fontSize: 12.5, padding: "10px 10px" }}
+                className="safepay-primary cyenoo-primary sp-action-btn"
                 disabled={busy}
                 onClick={() => void confirmAndRelease()}
               >
@@ -425,8 +424,7 @@ export default function TransactionDetailPage() {
               </button>
               <button
                 type="button"
-                className="sp-danger-button"
-                style={{ fontSize: 12.5, padding: "10px 10px" }}
+                className="sp-danger-button sp-action-btn"
                 disabled={busy}
                 onClick={() => setDisputeOpen(true)}
               >
@@ -497,7 +495,7 @@ export default function TransactionDetailPage() {
                 <span style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>
                   Rubrique du litige
                 </span>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div className="sp-dispute-cat-grid">
                   {DISPUTE_CATEGORIES.map((cat) => (
                     <button
                       key={cat}

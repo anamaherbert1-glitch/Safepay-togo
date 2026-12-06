@@ -120,12 +120,7 @@ export function OperatorBadgeGrid({ operators, value, onChange }: GridProps) {
   }
   return (
     <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 8,
-        marginTop: 4,
-      }}
+      className="sp-operator-grid"
       role="listbox"
       aria-label="Opérateurs Mobile Money"
     >

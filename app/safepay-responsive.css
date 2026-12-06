@@ -1,4 +1,4 @@
-/* Cyenoo responsive layer — adapts cleanly from 360px phones to wide desktops */
+/* Cyenoo responsive layer — imported last so it cleanly governs Mobile, Tablet & Desktop */
 
 html,
 body {
@@ -12,14 +12,18 @@ body {
   background-image: var(--sp-bg-wash);
 }
 
+/* Base fluid shell (mobile first) */
 .cyenoo-shell,
 .safepay-shell {
-  width: min(440px, 100vw);
+  width: 100%;
   min-height: 100dvh;
+  margin: 0 auto;
+  overflow-x: clip;
 }
 
 .sp-content {
   min-width: 0;
+  width: 100%;
 }
 
 .sp-content img,
@@ -30,9 +34,72 @@ body {
   max-width: 100%;
 }
 
+.sp-section-card,
+.sp-balance-card,
+.sp-transaction-row,
+.sp-notification-row,
+.sp-service-card,
+.sp-page-head,
+.sp-header,
+.sp-home-layout,
+.sp-home-primary,
+.sp-home-secondary {
+  min-width: 0;
+}
+
+.sp-transaction-row > *,
+.sp-notification-row > *,
+.sp-service-card > *,
+.sp-page-head > * {
+  min-width: 0;
+}
+
+/* Responsive grids extracted from inline styles */
+.sp-operator-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sp-dispute-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-action-btn {
+  font-size: 13px;
+  padding: 11px 12px;
+  min-height: 46px;
+}
+
+/* Header with safe-area flexibility */
+.sp-header {
+  height: auto;
+  min-height: 58px;
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+}
+
+/* Home responsive grid container (single column on mobile/tablet) */
+.sp-home-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-home-primary,
+.sp-home-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Bottom nav safe-area & width */
 .sp-bottom-nav {
+  width: 100%;
   padding-bottom: env(safe-area-inset-bottom);
-  height: calc(72px + env(safe-area-inset-bottom));
+  height: calc(74px + env(safe-area-inset-bottom));
 }
 
 .sp-bottom-nav button {
@@ -40,143 +107,65 @@ body {
   min-height: 52px;
 }
 
-/* Tablet */
-@media (min-width: 600px) {
-  .cyenoo-shell,
-  .safepay-shell {
-    width: min(760px, 100vw);
+.sp-bottom-nav button small,
+.sp-nav-qr-slot small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Full-bleed lock screen on mobile */
+.cy-lock-screen {
+  max-width: 100vw;
+  width: 100%;
+}
+
+/* Scanner overlay mobile base */
+.sp-scanner-overlay {
+  width: 100vw;
+}
+
+@supports (padding: max(0px)) {
+  .sp-content:not(.sp-content-bleed) {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
   }
 
   .sp-bottom-nav {
-    width: min(760px, 100vw);
-  }
-
-  .sp-content {
-    padding: 18px 28px 108px;
-  }
-
-  .sp-title {
-    font-size: 28px;
-  }
-
-  .sp-section-card {
-    padding: 20px;
-  }
-
-  .sp-balance-card {
-    padding: 24px;
-  }
-
-  .sp-total {
-    font-size: 36px;
-  }
-
-  .sp-quick-actions {
-    gap: 14px;
-  }
-
-  .sp-action-icon {
-    width: 54px;
-    height: 54px;
-  }
-
-  .sp-services {
-    gap: 12px;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 }
 
-/* Desktop */
-@media (min-width: 1024px) {
-  .cyenoo-shell,
-  .safepay-shell {
-    width: min(1040px, 100vw);
-    min-height: 100dvh;
-    margin: 0 auto;
-    background-color: var(--sp-bg);
-    background-image: var(--sp-bg-wash);
-    border-left: 1px solid var(--sp-line);
-    border-right: 1px solid var(--sp-line);
-  }
-
-  .sp-content {
-    width: min(980px, 100%);
-    margin: 0 auto;
-    padding: 24px 32px 112px;
+/* =========================================================
+   Small & Very Narrow Mobile Devices (<= 400px / <= 360px)
+   ========================================================= */
+@media (max-width: 400px) {
+  .sp-action-stack,
+  .sp-sheet-actions,
+  .sp-dispute-cat-grid {
+    grid-template-columns: 1fr;
   }
 
   .sp-header {
-    height: 64px;
-    padding: 10px 32px;
+    padding-inline: 12px;
+    gap: 8px;
   }
 
-  .sp-title {
-    font-size: 30px;
+  .sp-header-balance {
+    font-size: 11.5px;
+    padding: 5px 8px;
   }
 
-  .sp-balance-card {
-    padding: 28px;
-  }
-
-  .sp-total {
-    font-size: 40px;
-  }
-
-  .sp-quick-actions {
-    grid-template-columns: repeat(4, minmax(110px, 1fr));
-    gap: 16px;
-    padding: 18px 4px 12px;
-  }
-
-  .sp-action {
-    font-size: 13px;
-  }
-
-  .sp-action-icon {
-    width: 56px;
-    height: 56px;
-  }
-
-  .sp-section-card {
-    margin-top: 14px;
-    padding: 22px;
-    border-radius: 18px;
-  }
-
-  .sp-services {
-    grid-template-columns: repeat(4, minmax(130px, 1fr));
-    gap: 14px;
-  }
-
-  .sp-services-page {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .sp-form {
-    max-width: 720px;
-  }
-
-  .sp-detail-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .sp-bottom-nav {
-    width: min(1040px, 100vw);
-    height: 76px;
-    left: 50%;
-    transform: translateX(-50%);
-    border-left: 1px solid var(--sp-line);
-    border-right: 1px solid var(--sp-line);
-  }
-
-  .sp-bottom-nav button {
-    font-size: 12px;
-    gap: 4px;
+  .sp-bottom-nav button small,
+  .sp-nav-qr-slot small {
+    font-size: 10px;
   }
 }
 
-/* Very narrow Android devices */
 @media (max-width: 360px) {
-  .sp-content {
+  .sp-content:not(.sp-content-bleed) {
     padding-left: 12px;
     padding-right: 12px;
   }
@@ -206,37 +195,363 @@ body {
     height: 46px;
   }
 
+  .sp-operator-grid,
   .sp-inline-actions,
   .sp-detail-grid {
     grid-template-columns: 1fr;
   }
+
+  .phone-row {
+    grid-template-columns: 92px 1fr;
+  }
 }
 
-@supports (padding: max(0px)) {
-  .sp-content {
-    padding-left: max(16px, env(safe-area-inset-left));
-    padding-right: max(16px, env(safe-area-inset-right));
+/* =========================================================
+   Compact Viewport Height / Landscape Phones (<= 700px tall)
+   ========================================================= */
+@media (max-height: 700px) {
+  .cy-lock-backdrop {
+    flex: 0 0 clamp(84px, 16dvh, 118px);
+  }
+
+  .cy-lock-top-title {
+    font-size: clamp(28px, 6vw, 34px);
+  }
+
+  .cy-lock-sheet {
+    padding: 12px 18px calc(10px + env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  .cy-lock-greeting h1 {
+    font-size: 20px;
+  }
+
+  .cy-lock-welcome {
+    font-size: 14px;
+  }
+
+  .cy-keypad {
+    gap: 4px 14px;
+  }
+
+  .cy-keypad-btn,
+  .cy-keypad-spacer {
+    height: clamp(38px, 6.2dvh, 48px);
+    font-size: 22px;
+  }
+
+  .cy-bio-fab {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* =========================================================
+   Tablet Breakpoint (600px – 1023px)
+   ========================================================= */
+@media (min-width: 600px) {
+  .cyenoo-shell,
+  .safepay-shell {
+    width: min(780px, 100vw);
+    border-inline: 1px solid var(--sp-line);
   }
 
   .sp-bottom-nav {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+    width: min(780px, 100vw);
+    border-inline: 1px solid var(--sp-line);
+  }
+
+  .sp-header {
+    min-height: 62px;
+    padding: 10px 28px;
+  }
+
+  .sp-content:not(.sp-content-bleed) {
+    padding: 18px 28px 110px;
+  }
+
+  .sp-title {
+    font-size: 28px;
+  }
+
+  .sp-section-card {
+    padding: 20px;
+  }
+
+  .sp-balance-card {
+    padding: 24px;
+  }
+
+  .sp-total {
+    font-size: 36px;
+  }
+
+  .sp-quick-actions {
+    gap: 14px;
+  }
+
+  .sp-action-icon {
+    width: 54px;
+    height: 54px;
+  }
+
+  .sp-promo-slide {
+    aspect-ratio: 16 / 7;
+    max-height: 240px;
+  }
+
+  .sp-services {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sp-services-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  /* Center dialog sheets nicely on Tablet & Desktop instead of bottom-only strip */
+  .sp-sheet-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sp-sheet {
+    width: min(520px, 92vw);
+    max-height: min(86dvh, 760px);
+    overflow-y: auto;
+    border-radius: 24px;
+    padding: 16px 24px 24px;
+    box-shadow: 0 24px 60px rgba(7, 17, 36, 0.28);
+  }
+
+  .sp-scanner-overlay {
+    width: min(540px, 92vw);
+    top: 4vh;
+    bottom: 4vh;
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(7, 17, 36, 0.45);
+  }
+
+  /* Centered elevated card for PIN / Biometric Lock Screen */
+  .cy-lock-screen {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(460px, 92vw);
+    height: min(780px, 90dvh);
+    min-height: 0;
+    border-radius: 28px;
+    box-shadow: 0 24px 64px rgba(7, 17, 36, 0.34);
+    border: 1px solid var(--sp-line);
+  }
+
+  /* Onboarding & Auth spacing on Tablet */
+  .auth-header {
+    max-width: min(680px, 100%);
+  }
+
+  .auth-content {
+    max-width: min(500px, 100%);
+    padding-top: 28px;
+  }
+
+  .onboarding-header {
+    max-width: min(720px, 100%);
+  }
+
+  .onboarding-content {
+    max-width: min(540px, 100%);
+  }
+
+  .onboarding-copy h1 {
+    font-size: clamp(32px, 4vw, 40px);
+  }
+
+  .onboarding-copy p {
+    max-width: 460px;
+    font-size: 16px;
+  }
+
+  /* Profile & Support readable centered column inside tablet shell */
+  .cy-menu-list,
+  .cy-profile-isolated-actions,
+  .cy-support-drawer-card {
+    width: min(680px, calc(100% - 32px));
+    margin-inline: auto;
+  }
+
+  .cy-support-topbar {
+    padding-inline: 28px;
   }
 }
 
-.sp-section-card,
-.sp-balance-card,
-.sp-transaction-row,
-.sp-notification-row,
-.sp-service-card,
-.sp-page-head,
-.sp-header {
-  min-width: 0;
-}
+/* =========================================================
+   Desktop Breakpoint (>= 1024px)
+   ========================================================= */
+@media (min-width: 1024px) {
+  .cyenoo-shell,
+  .safepay-shell {
+    width: min(1140px, 100vw);
+    min-height: 100dvh;
+    margin: 0 auto;
+    background-color: var(--sp-bg);
+    background-image: var(--sp-bg-wash);
+    border-inline: 1px solid var(--sp-line);
+  }
 
-.sp-transaction-row > *,
-.sp-notification-row > *,
-.sp-service-card > *,
-.sp-page-head > * {
-  min-width: 0;
+  .sp-content:not(.sp-content-bleed) {
+    width: min(1080px, 100%);
+    margin: 0 auto;
+    padding: 24px 36px 116px;
+  }
+
+  .sp-content.sp-content-bleed {
+    width: 100%;
+    padding: 0 0 32px;
+  }
+
+  .sp-header {
+    min-height: 64px;
+    padding: 10px 36px;
+  }
+
+  .sp-title {
+    font-size: 30px;
+  }
+
+  /* Two-column dashboard layout on desktop */
+  .sp-home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .sp-home-primary,
+  .sp-home-secondary {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .sp-home-secondary .sp-recent-lower {
+    margin-top: 4px;
+    padding-top: 8px;
+  }
+
+  .sp-balance-card {
+    padding: 26px;
+  }
+
+  .sp-total {
+    font-size: 38px;
+  }
+
+  .sp-quick-actions {
+    grid-template-columns: repeat(4, minmax(100px, 1fr));
+    gap: 14px;
+    padding: 10px 4px 8px;
+  }
+
+  .sp-action {
+    font-size: 13px;
+  }
+
+  .sp-action-icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .sp-promo-wrap {
+    margin-top: 4px;
+  }
+
+  .sp-promo-slide {
+    aspect-ratio: 16 / 7.5;
+    max-height: 235px;
+  }
+
+  .sp-section-card {
+    margin-top: 12px;
+    padding: 22px;
+    border-radius: 18px;
+  }
+
+  /* Multi-column transaction & notification lists on dedicated list pages */
+  .sp-page > .sp-transaction-list,
+  .sp-page > .sp-notification-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  /* Keep dashboard recent activity inside column 2 single-column */
+  .sp-home-secondary .sp-transaction-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sp-services {
+    grid-template-columns: repeat(4, minmax(130px, 1fr));
+    gap: 14px;
+  }
+
+  .sp-services-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .sp-form {
+    max-width: 760px;
+  }
+
+  .sp-detail-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .sp-bottom-nav {
+    width: min(1140px, 100vw);
+    height: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-inline: 1px solid var(--sp-line);
+  }
+
+  .sp-bottom-nav button {
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  /* Auth & Onboarding Desktop */
+  .auth-header {
+    max-width: min(960px, 100%);
+  }
+
+  .auth-content {
+    max-width: min(500px, 100%);
+    padding-top: 32px;
+  }
+
+  .onboarding-header {
+    max-width: min(1040px, 100%);
+  }
+
+  .onboarding-content {
+    max-width: min(600px, 100%);
+  }
+
+  /* Profile & Support Desktop */
+  .cy-menu-list,
+  .cy-profile-isolated-actions,
+  .cy-support-drawer-card {
+    width: min(760px, calc(100% - 48px));
+    margin-inline: auto;
+  }
+
+  .cy-profile-hero {
+    height: 176px;
+  }
 }
