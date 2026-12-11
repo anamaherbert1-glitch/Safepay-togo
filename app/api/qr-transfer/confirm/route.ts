@@ -6,6 +6,7 @@ import {
   normalizeOperator,
   normalizePhoneE164,
 } from "@/lib/server/escrowEngine";
+import { routeOperatorPayout } from "@/lib/server/paymentRouter";
 
 export async function POST(req: Request) {
   try {
@@ -108,93 +109,27 @@ export async function POST(req: Request) {
       );
     }
 
-    // Execute direct Mobile Money transfer immediately (NO escrow lock)
+    // Execute direct Mobile Money transfer via 3-Layer Router (Direct Operator -> InTouch Togo Failover)
     const payoutReference = `QRDIR-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-    const cinetpayApiKey = process.env.CINETPAY_APIKEY;
-    const cinetpayPassword = process.env.CINETPAY_API_PASSWORD;
-    const fedapaySecret = process.env.FEDAPAY_SECRET_KEY;
+    const route = await routeOperatorPayout({
+      commandeId: record.transfer_code,
+      payoutReference,
+      amount: record.montant,
+      operateur: record.recipient_operator,
+      telephone: record.recipient_phone,
+      country: "TG",
+      supabaseAdmin,
+    });
 
-    if (fedapaySecret) {
-      const base =
-        process.env.FEDAPAY_ENV === "live"
-          ? "https://api.fedapay.com/v1"
-          : "https://sandbox-api.fedapay.com/v1";
-      const payoutRes = await fetch(`${base}/payouts`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${fedapaySecret}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: record.montant,
-          currency: { iso: "XOF" },
-          mode: record.recipient_operator === "Flooz (Moov)" ? "moov_tg" : "togocel",
-          customer: {
-            phone_number: {
-              number: record.recipient_phone,
-              country: "TG",
-            },
-          },
-          custom_metadata: {
-            transfer_code: record.transfer_code,
-            payout_reference: payoutReference,
-          },
-        }),
-      }).catch(() => null);
-      if (payoutRes && !payoutRes.ok) {
-        return NextResponse.json(
-          { error: "Échec du transfert direct FedaPay vers le Mobile Money du destinataire." },
-          { status: 502 }
-        );
-      }
-    } else if (cinetpayApiKey && cinetpayPassword) {
-      const loginRes = await fetch("https://client.cinetpay.com/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          apikey: cinetpayApiKey,
-          password: cinetpayPassword,
-          lang: "fr",
-        }),
-      }).catch(() => null);
-      const loginJson = await loginRes?.json().catch(() => ({}));
-      const token = loginJson?.data?.token;
-      if (!token) {
-        return NextResponse.json({ error: "Authentification CinetPay Transfer échouée." }, { status: 502 });
-      }
-      const digits = record.recipient_phone.replace(/^\+/, "");
-      const prefix = digits.slice(0, 3);
-      const local = digits.slice(3);
-      const paymentMethod = record.recipient_operator === "Flooz (Moov)" ? "MOOVTG" : "TMONEYTG";
-      const transferRes = await fetch(
-        "https://client.cinetpay.com/v1/transfer/money/send/contact?lang=fr",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            token,
-            data: JSON.stringify([
-              {
-                prefix,
-                phone: local,
-                amount: record.montant,
-                client_transaction_id: payoutReference,
-                payment_method: paymentMethod,
-              },
-            ]),
-          }),
-        }
-      ).catch(() => null);
-      const transferJson = await transferRes?.json().catch(() => ({}));
-      if (transferJson?.code !== 0) {
-        return NextResponse.json(
-          { error: "Échec du transfert direct CinetPay vers le Mobile Money du destinataire." },
-          { status: 502 }
-        );
-      }
+    if (!route.ok) {
+      return NextResponse.json(
+        { error: route.error || "Échec du transfert direct vers le Mobile Money du destinataire." },
+        { status: 502 }
+      );
     }
 
-    const opShort = record.recipient_operator === "Flooz (Moov)" ? "Flooz (Moov)" : "T-Money / Mixx by Yas";
+    const opShort =
+      record.recipient_operator === "Flooz (Moov)" ? "Flooz (Moov)" : "T-Money / Mixx by Yas";
     const ussdMsg = `USSD confirmé : vous avez reçu ${record.montant.toLocaleString("fr-FR")} F directement sur votre ${opShort} (${record.recipient_phone}). Réf : ${payoutReference}`;
     const now = new Date().toISOString();
 
@@ -216,6 +151,10 @@ export async function POST(req: Request) {
       success: true,
       statut: "ENVOYE_DIRECT",
       payout_reference: payoutReference,
+      rail_layer: route.rail_layer,
+      provider_rail: route.provider_rail,
+      failover_used: route.failover_used,
+      bank_custody_ref: route.bank_custody_ref,
       ussd_message: ussdMsg,
       transfer: record,
     });

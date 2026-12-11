@@ -59,6 +59,7 @@ function fallbackPath(pathname: string) {
 function headerTitle(pathname: string, en: boolean) {
   if (pathname.startsWith("/wallet/deposit")) return en ? "Top up" : "Recharger";
   if (pathname.startsWith("/wallet")) return "Portefeuille";
+  if (pathname.startsWith("/receive")) return en ? "My QR Code" : "Mon QR Code";
   if (pathname.startsWith("/transactions/new")) return en ? "New order" : "Nouvelle commande";
   if (pathname.startsWith("/transactions/")) return en ? "Order details" : "Détails escrow";
   if (pathname.startsWith("/transactions")) return "Transactions";
@@ -300,10 +301,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       } catch {}
       setLocked(true);
     };
+    const onOpenScanner = () => setQrOpen(true);
     window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
     window.addEventListener("cyenoo-theme-updated", onThemeUpdated);
     window.addEventListener("cyenoo-store-updated", onStoreUpdated);
     window.addEventListener("cyenoo-lock-app", onLockApp);
+    window.addEventListener("cyenoo-open-qr-scanner", onOpenScanner);
     window.addEventListener("pagehide", clearBiometricOnPageHide);
     return () => {
       active = false;
@@ -313,6 +316,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("cyenoo-theme-updated", onThemeUpdated);
       window.removeEventListener("cyenoo-store-updated", onStoreUpdated);
       window.removeEventListener("cyenoo-lock-app", onLockApp);
+      window.removeEventListener("cyenoo-open-qr-scanner", onOpenScanner);
       window.removeEventListener("pagehide", clearBiometricOnPageHide);
     };
   }, [router, pathname]);

@@ -81,6 +81,15 @@ export default function LoginPage() {
 
   const country = SAFE_PAY_COUNTRIES.find((c) => c.code === countryCode) ?? SAFE_PAY_COUNTRIES[0];
 
+  function getSafeNextPath(): string {
+    if (typeof window === "undefined") return "/dashboard";
+    const raw = new URLSearchParams(window.location.search).get("next") || "";
+    if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) {
+      return raw;
+    }
+    return "/dashboard";
+  }
+
   useEffect(() => {
     setCountryCode(detectCountryCode());
   }, []);
@@ -94,7 +103,7 @@ export default function LoginPage() {
           data: { session },
         } = await s.auth.getSession();
         if (!active) return;
-        if (session?.user) router.replace("/dashboard");
+        if (session?.user) router.replace(getSafeNextPath());
       } catch {}
     })();
     return () => {
@@ -198,7 +207,7 @@ export default function LoginPage() {
         sessionStorage.setItem("cyenoo-biometric-unlocked", "1");
         sessionStorage.setItem("cyenoo-fast-auth-ok", "1");
       } catch {}
-      router.replace("/dashboard");
+      router.replace(getSafeNextPath());
       router.refresh();
     } catch (err) {
       notice(

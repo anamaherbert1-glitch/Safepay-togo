@@ -306,7 +306,7 @@ export default function DashboardPage() {
                 </span>
                 <span>{en ? "Send" : "Envoyer"}</span>
               </button>
-              <button type="button" className="sp-action" onClick={() => router.push("/transactions")}>
+              <button type="button" className="sp-action" onClick={() => router.push("/receive")}>
                 <span className="sp-action-icon violet">
                   <ArrowDownLeft size={24} strokeWidth={2.5} aria-hidden="true" />
                 </span>

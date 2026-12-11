@@ -12,6 +12,7 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  QrCode,
   Settings,
   User as UserIcon,
   X,
@@ -218,6 +219,27 @@ export default function ProfilePage() {
             </div>
 
             <div className="cy-menu-list" role="navigation" aria-label="Menu profil">
+              <button
+                type="button"
+                className="cy-menu-row"
+                onClick={() => router.push("/receive")}
+              >
+                <span className="cy-menu-row-icon">
+                  <QrCode size={21} strokeWidth={2} />
+                </span>
+                <span className="cy-menu-row-text">
+                  <strong>Mon QR Code Cyenoo</strong>
+                  <small>
+                    {normalizedProfile?.qr_code
+                      ? `ID ${normalizedProfile.qr_code} · Réception directe sans escrow`
+                      : "Afficher mon QR pour recevoir sans escrow"}
+                  </small>
+                </span>
+                <span className="cy-menu-chevron">
+                  <ChevronRight size={18} strokeWidth={2.2} />
+                </span>
+              </button>
+
               <button
                 type="button"
                 className="cy-menu-row"

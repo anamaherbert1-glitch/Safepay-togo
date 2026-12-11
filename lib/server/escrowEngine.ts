@@ -25,14 +25,33 @@ export function hmacVerify(payload: string, sig: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+export type RailLayer =
+  | "1_direct_operator"
+  | "2_licensed_aggregator"
+  | "3_partner_bank";
+
+export type ProviderRailCode =
+  | "moov_flooz_direct"
+  | "yas_mixx_direct"
+  | "intouch_togo"
+  | "intouch_waemu"
+  | "fedapay"
+  | "cinetpay"
+  | "sandbox_ussd";
+
 export type PendingRechargeRecord = {
   reference_operateur: string;
   user_id: string;
   montant: number;
-  operateur: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
+  operateur: string;
+  country?: string;
   telephone: string;
   statut: "EN_ATTENTE" | "CONFIRME" | "ECHOUE";
-  aggregateur: "fedapay" | "cinetpay" | "sandbox_ussd";
+  aggregateur: ProviderRailCode;
+  rail_layer?: RailLayer;
+  failover_used?: boolean;
+  failover_reason?: string | null;
+  bank_custody_ref?: string | null;
   created_at: string;
   confirmed_at?: string;
 };
@@ -63,10 +82,55 @@ export type DirectQrTransferRecord = {
   created_at: string;
 };
 
+export type WebhookLogRecord = {
+  id: string;
+  created_at: string;
+  operator: string;
+  reference: string;
+  processed_status: string;
+  signature_ok: boolean;
+  payload: Record<string, unknown>;
+  headers_summary: Record<string, string>;
+  replayed_count: number;
+  last_replayed_at?: string | null;
+};
+
+export type ServerAuditRecord = {
+  id: string;
+  admin_id: string;
+  admin_label: string;
+  action: string;
+  target_id: string;
+  details: string;
+  created_at: string;
+};
+
+export type ServerDisbursementRecord = {
+  payout_reference: string;
+  commande_id?: string;
+  transaction_id?: string | null;
+  amount: number;
+  commission?: number;
+  phone: string;
+  operator: string;
+  status?: "EN_ATTENTE" | "ENVOYE" | "ECHOUE" | "ENVOYE_MANUEL" | "ENVOYE_DIRECT";
+  failure_reason?: string | null;
+  manual_reference?: string | null;
+  rail_layer?: RailLayer;
+  provider_rail?: ProviderRailCode;
+  failover_used?: boolean;
+  failover_reason?: string | null;
+  bank_custody_ref?: string | null;
+  created_at: string;
+  updated_at?: string;
+};
+
 type GlobalEscrowState = {
   rechargements: Map<string, PendingRechargeRecord>;
-  disbursements: Map<string, { payout_reference: string; amount: number; phone: string; operator: string; created_at: string }>;
+  disbursements: Map<string, ServerDisbursementRecord>;
   qrTransfers: Map<string, DirectQrTransferRecord>;
+  webhookLogs: WebhookLogRecord[];
+  adminAuditLogs: ServerAuditRecord[];
 };
 
 const g = globalThis as typeof globalThis & { __cyenooEscrowServer?: GlobalEscrowState };
@@ -75,16 +139,38 @@ if (!g.__cyenooEscrowServer) {
     rechargements: new Map(),
     disbursements: new Map(),
     qrTransfers: new Map(),
+    webhookLogs: [],
+    adminAuditLogs: [],
   };
-} else if (!g.__cyenooEscrowServer.qrTransfers) {
-  g.__cyenooEscrowServer.qrTransfers = new Map();
 }
 
 export function getServerEscrowMemory(): GlobalEscrowState {
-  if (!g.__cyenooEscrowServer!.qrTransfers) {
-    g.__cyenooEscrowServer!.qrTransfers = new Map();
-  }
+  if (!g.__cyenooEscrowServer!.qrTransfers) g.__cyenooEscrowServer!.qrTransfers = new Map();
+  if (!g.__cyenooEscrowServer!.webhookLogs) g.__cyenooEscrowServer!.webhookLogs = [];
+  if (!g.__cyenooEscrowServer!.adminAuditLogs) g.__cyenooEscrowServer!.adminAuditLogs = [];
   return g.__cyenooEscrowServer!;
+}
+
+export function recordServerWebhookLog(log: WebhookLogRecord): void {
+  const mem = getServerEscrowMemory();
+  mem.webhookLogs.unshift(log);
+  if (mem.webhookLogs.length > 500) {
+    mem.webhookLogs.length = 500;
+  }
+}
+
+export function pushServerAuditLog(entry: Omit<ServerAuditRecord, "id" | "created_at">): ServerAuditRecord {
+  const mem = getServerEscrowMemory();
+  const full: ServerAuditRecord = {
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+    ...entry,
+  };
+  mem.adminAuditLogs.unshift(full);
+  if (mem.adminAuditLogs.length > 500) {
+    mem.adminAuditLogs.length = 500;
+  }
+  return full;
 }
 
 export function normalizeOperator(raw: string): "Flooz (Moov)" | "Mixx by Yas (Togocel)" | null {

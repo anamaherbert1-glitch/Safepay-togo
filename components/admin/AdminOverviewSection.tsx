@@ -6,13 +6,20 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Globe,
   Headphones,
+  Landmark,
+  Network,
+  QrCode,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import {
+  type AdminDisbursementItem,
   type AdminDisputeItem,
+  type AdminInfrastructureSummary,
   type AdminOverviewStats,
+  type AdminQrTransferItem,
   type AdminRechargeItem,
   type AdminSection,
   type AdminSupportTicket,
@@ -20,11 +27,15 @@ import {
   type TimeseriesPoint,
   formatDateTime,
   formatFcfa,
+  isTodayIso,
 } from "./types";
 
 type Props = {
   stats: AdminOverviewStats;
   enterpriseBalance: number;
+  infrastructure: AdminInfrastructureSummary;
+  qrTransfers: AdminQrTransferItem[];
+  disbursements: AdminDisbursementItem[];
   series: TimeseriesPoint[];
   days: number;
   onChangeDays: (days: number) => void;
@@ -39,6 +50,9 @@ type Props = {
 export function AdminOverviewSection({
   stats,
   enterpriseBalance,
+  infrastructure,
+  qrTransfers,
+  disbursements,
   series,
   days,
   onChangeDays,
@@ -58,6 +72,41 @@ export function AdminOverviewSection({
 
   const urgentTotal =
     openDisputes.length + openTickets.length + pendingRechargements.length;
+
+  const layer1Rails = infrastructure.rails.filter((r) => r.layer === "1_direct_operator");
+  const failoverActive = layer1Rails.some((r) => r.status === "down" || r.status === "degraded");
+  const qrSentCount = qrTransfers.filter((q) => q.statut === "ENVOYE_DIRECT").length;
+  const qrPendingCount = qrTransfers.filter(
+    (q) => q.statut === "EN_ATTENTE_SCAN" || q.statut === "SCANNE_ATTENTE_BIOMETRIE"
+  ).length;
+
+  const activeLockedOrders = recentTx.filter((tx) => {
+    const st = String(tx.escrow_statut || tx.status || "").toUpperCase();
+    return (
+      st === "BLOQUE" ||
+      st === "PAYE_BLOQUE" ||
+      st === "FUNDED" ||
+      st === "EXPEDIE" ||
+      st === "DELIVERED" ||
+      st === "LITIGE" ||
+      st === "DISPUTED"
+    );
+  });
+  const totalEscrowLocked =
+    Number(stats.escrow_locked || 0) ||
+    activeLockedOrders.reduce((sum, tx) => sum + Number(tx.montant_bloque ?? tx.amount ?? 0), 0);
+
+  const todayOrdersToProcess = recentTx.filter((tx) => {
+    const st = String(tx.escrow_statut || tx.status || "").toUpperCase();
+    const needsAction =
+      st === "BLOQUE" || st === "PAYE_BLOQUE" || st === "FUNDED" || st === "EXPEDIE" || st === "DELIVERED";
+    return needsAction && isTodayIso(tx.created_at);
+  }).length;
+
+  const failedPayoutsCount = disbursements.filter((d) => {
+    const st = String(d.statut || d.status || "").toUpperCase();
+    return st === "ECHOUE" || st === "FAILED";
+  }).length;
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -95,37 +144,149 @@ export function AdminOverviewSection({
         </div>
       )}
 
-      <div className="cs-kpi-grid">
-        <div className="cs-kpi primary">
-          <span className="cs-kpi-label">Volume traité</span>
-          <strong className="cs-kpi-value">{formatFcfa(stats.volume_total)}</strong>
+      {/* 4 cartes KPI principales cliquables (Cyenoo Studio + indicateurs vitaux) */}
+      <div className="cs-kpi-grid" aria-label="Indicateurs principaux">
+        <button
+          type="button"
+          className="cs-kpi primary"
+          style={{ textAlign: "left", cursor: "pointer" }}
+          onClick={() => onNavigate("operations", "transactions")}
+        >
+          <span className="cs-kpi-label">Total bloqué en escrow</span>
+          <strong className="cs-kpi-value">{formatFcfa(totalEscrowLocked)}</strong>
           <span className="cs-kpi-meta">
-            {stats.transactions_count} transaction{stats.transactions_count > 1 ? "s" : ""} · {stats.users_count} comptes
+            Volume : {formatFcfa(stats.volume_total)} · {stats.transactions_count} cmd · {stats.users_count} comptes
           </span>
-        </div>
+        </button>
 
-        <div className="cs-kpi">
-          <span className="cs-kpi-label">Compte Entreprise Cyenoo</span>
-          <strong className="cs-kpi-value">{formatFcfa(enterpriseBalance || stats.commissions_total)}</strong>
-          <span className="cs-kpi-meta">Commissions prélevées à la libération</span>
-        </div>
-
-        <div className="cs-kpi">
-          <span className="cs-kpi-label">Fonds sécurisés (Escrow)</span>
-          <strong className="cs-kpi-value">{formatFcfa(stats.escrow_locked)}</strong>
+        <button
+          type="button"
+          className="cs-kpi"
+          style={{ textAlign: "left", cursor: "pointer" }}
+          onClick={() => onNavigate("operations", "transactions")}
+        >
+          <span className="cs-kpi-label">Commandes à traiter aujourd&apos;hui</span>
+          <strong className="cs-kpi-value">{todayOrdersToProcess}</strong>
           <span className="cs-kpi-meta">
-            Solde portefeuille : {formatFcfa(stats.wallet_balance)}
+            Compte Cyenoo (3%) : {formatFcfa(enterpriseBalance || stats.commissions_total)}
           </span>
-        </div>
+        </button>
 
-        <div className="cs-kpi">
-          <span className="cs-kpi-label">Actions en attente</span>
-          <strong className="cs-kpi-value">{urgentTotal}</strong>
+        <button
+          type="button"
+          className="cs-kpi"
+          style={{ textAlign: "left", cursor: "pointer" }}
+          onClick={() => onNavigate("mediation", "disputes")}
+        >
+          <span className="cs-kpi-label">Litiges ouverts</span>
+          <strong className="cs-kpi-value" style={{ color: openDisputes.length > 0 ? "var(--cs-red)" : undefined }}>
+            {openDisputes.length}
+          </strong>
           <span className="cs-kpi-meta">
-            {openDisputes.length} litige{openDisputes.length > 1 ? "s" : ""} · {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingRechargements.length} recharge{pendingRechargements.length > 1 ? "s" : ""}
+            Cantonnement :{" "}
+            {formatFcfa(
+              infrastructure.bank_custody.cantonment_balance ||
+                stats.escrow_locked + stats.wallet_balance
+            )}
           </span>
-        </div>
+        </button>
+
+        <button
+          type="button"
+          className="cs-kpi"
+          style={{ textAlign: "left", cursor: "pointer" }}
+          onClick={() => onNavigate("operations", "payouts")}
+        >
+          <span className="cs-kpi-label">Payouts échoués</span>
+          <strong className="cs-kpi-value" style={{ color: failedPayoutsCount > 0 ? "var(--cs-red)" : undefined }}>
+            {failedPayoutsCount}
+          </strong>
+          <span className="cs-kpi-meta">
+            {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingRechargements.length} recharge{pendingRechargements.length > 1 ? "s" : ""} · {qrSentCount} QR
+          </span>
+        </button>
       </div>
+
+      {/* Live 3-Layer Infrastructure + Direct QR Summary Strip */}
+      <section className="cs-card" style={{ display: "grid", gap: 14 }}>
+        <div className="cs-card-head" style={{ marginBottom: 0 }}>
+          <div>
+            <h2 className="cs-card-title">Supervision Architecture 3 Couches &amp; QR Direct</h2>
+            <p className="cs-card-sub">
+              Routage Moov Flooz / Yas Mixx, secours InTouch Togo, expansion UEMOA et séquestre bancaire
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="cs-btn cs-btn-secondary cs-btn-sm"
+              onClick={() => onNavigate("operations", "qr")}
+            >
+              <QrCode size={14} />
+              <span>QR Directs ({qrTransfers.length})</span>
+            </button>
+            <button
+              type="button"
+              className="cs-btn cs-btn-primary cs-btn-sm"
+              onClick={() => onNavigate("system", "layers")}
+            >
+              <span>Piloter les 3 couches</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="cs-grid-2" style={{ gap: 12 }}>
+          <div className="cs-priority-row">
+            <div className="cs-priority-info">
+              <Network size={18} color={failoverActive ? "#d97706" : "#16a34a"} style={{ flexShrink: 0 }} />
+              <div>
+                <strong style={{ display: "block", fontSize: 13.5 }}>
+                  Couche 1 · Opérateurs Directs Togo
+                </strong>
+                <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                  {layer1Rails.map((r) => `${r.label.split(" ")[0]} ${r.label.split(" ")[1]}: ${r.status === "active" ? "Direct" : "Secours"}`).join(" · ")}
+                </span>
+              </div>
+            </div>
+            <span className={`cs-pill ${failoverActive ? "warning" : "success"}`}>
+              {failoverActive ? "Bascule InTouch" : "Direct Actif"}
+            </span>
+          </div>
+
+          <div className="cs-priority-row">
+            <div className="cs-priority-info">
+              <Globe size={18} color="#0284c7" style={{ flexShrink: 0 }} />
+              <div>
+                <strong style={{ display: "block", fontSize: 13.5 }}>
+                  Couche 2 · InTouch Togo &amp; Expansion UEMOA
+                </strong>
+                <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                  Corridors : TG · BJ · CI · SN · QR en attente : {qrPendingCount}
+                </span>
+              </div>
+            </div>
+            <span className={`cs-pill ${failoverActive ? "warning" : "success"}`}>
+              {failoverActive ? "Relais actif" : "Prêt"}
+            </span>
+          </div>
+        </div>
+
+        <div className="cs-priority-row">
+          <div className="cs-priority-info">
+            <Landmark size={18} color="var(--cs-accent)" style={{ flexShrink: 0 }} />
+            <div>
+              <strong style={{ display: "block", fontSize: 13.5 }}>
+                Couche 3 · {infrastructure.bank_custody.bank_name}
+              </strong>
+              <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
+                Compte séquestre : {infrastructure.bank_custody.account_reference} · Séparé du compte Cyenoo ({formatFcfa(enterpriseBalance)})
+              </span>
+            </div>
+          </div>
+          <span className="cs-pill success">Réconcilié</span>
+        </div>
+      </section>
 
       <div className="cs-grid-2">
         <section className="cs-card">
@@ -200,7 +361,7 @@ export function AdminOverviewSection({
                 Tout est traité
               </strong>
               <span style={{ fontSize: 13 }}>
-                Aucun litige, ticket support ou retrait en attente pour le moment.
+                Aucun litige, ticket support ou recharge en attente pour le moment.
               </span>
             </div>
           ) : (
@@ -326,7 +487,7 @@ export function AdminOverviewSection({
                     <td className="tabular-nums">{tx.seller_phone}</td>
                     <td>{tx.recipient_operator || "Wallet"}</td>
                     <td>
-                      <TxStatusBadge status={tx.status} />
+                      <TxStatusBadge status={tx.escrow_statut || tx.status} />
                     </td>
                     <td className="cs-num" style={{ fontWeight: 700 }}>{formatFcfa(tx.amount)}</td>
                     <td className="cs-num" style={{ color: "var(--cs-muted)" }}>{formatFcfa(tx.commission)}</td>
@@ -358,7 +519,7 @@ function TxStatusBadge({ status }: { status: string }) {
       </span>
     );
   }
-  if (status === "funded" || status === "BLOQUE") {
+  if (status === "funded" || status === "BLOQUE" || status === "PAYE_BLOQUE") {
     return (
       <span className="cs-status info">
         <ShieldCheck size={15} />

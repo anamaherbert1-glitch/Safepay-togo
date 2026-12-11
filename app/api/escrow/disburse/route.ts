@@ -7,12 +7,13 @@ import {
   normalizeOperator,
   normalizePhoneE164,
 } from "@/lib/server/escrowEngine";
+import { routeOperatorPayout, WAEMU_EXPANSION_CORRIDORS } from "@/lib/server/paymentRouter";
 
 /**
- * Outgoing seller Mobile Money payout (Flooz / Mixx by Yas) triggered ONLY on:
- * - Buyer confirmation ("Confirmer réception et libérer le paiement")
- * - 72h auto-release after shipment
- * - Admin dispute decision ("Transférer vers le numéro du vendeur")
+ * Outgoing seller Mobile Money payout routed through:
+ * Layer 1 (Moov Flooz Direct / Yas Mixx Direct) ->
+ * Layer 2 (InTouch Togo automatic failover + BJ/CI/SN WAEMU expansion) ->
+ * Layer 3 (Partner Bank escrow custody settlement reference)
  */
 export async function POST(req: Request) {
   try {
@@ -22,20 +23,28 @@ export async function POST(req: Request) {
     }
 
     const commandeId = String(body.commande_id || "").trim();
+    const country = String(body.country || "TG").trim().toUpperCase();
     const sellerPhone = normalizePhoneE164(String(body.vendeur_telephone || ""));
-    const operateur = normalizeOperator(String(body.vendeur_operateur || ""));
+    const rawOp = String(body.vendeur_operateur || "").trim();
+    const corridor = WAEMU_EXPANSION_CORRIDORS.find((c) => c.country === country);
+    const operateur =
+      country === "TG"
+        ? normalizeOperator(rawOp)
+        : corridor?.operators.find((op) => op.toLowerCase() === rawOp.toLowerCase()) ||
+          normalizeOperator(rawOp) ||
+          null;
     const montantTotal = Math.round(Number(body.montant_total || 0));
     const commissionPct = Number(body.commission_percent ?? 3);
 
     if (!commandeId || !sellerPhone || !/^\+\d{8,15}$/.test(sellerPhone)) {
       return NextResponse.json(
-        { error: "Numéro de retrait Mobile Money du vendeur requis (Flooz ou Mixx by Yas)." },
+        { error: "Numéro de retrait Mobile Money du vendeur requis." },
         { status: 400 }
       );
     }
     if (!operateur) {
       return NextResponse.json(
-        { error: "Opérateur de retrait invalide (Flooz ou Mixx by Yas requis)." },
+        { error: "Opérateur de retrait invalide pour ce pays." },
         { status: 400 }
       );
     }
@@ -58,12 +67,19 @@ export async function POST(req: Request) {
         success: true,
         already_disbursed: true,
         payout_reference: existing.payout_reference,
+        provider: existing.provider_rail || "moov_flooz_direct",
+        rail_layer: existing.rail_layer || "1_direct_operator",
+        provider_rail: existing.provider_rail || "moov_flooz_direct",
+        failover_used: Boolean(existing.failover_used),
+        failover_reason: existing.failover_reason || null,
+        bank_custody_ref: existing.bank_custody_ref || null,
         commission,
         montant_vendeur: montantVendeur,
         vendeur_telephone: existing.phone,
         vendeur_operateur: existing.operator,
       });
     }
+
     if (supabaseAdmin) {
       const { data: dbExisting } = await supabaseAdmin
         .from("disbursements")
@@ -75,6 +91,12 @@ export async function POST(req: Request) {
           success: true,
           already_disbursed: true,
           payout_reference: dbExisting.payout_reference,
+          provider: dbExisting.provider_rail || dbExisting.provider,
+          rail_layer: dbExisting.rail_layer || "1_direct_operator",
+          provider_rail: dbExisting.provider_rail || dbExisting.provider,
+          failover_used: Boolean(dbExisting.failover_used),
+          failover_reason: dbExisting.failover_reason || null,
+          bank_custody_ref: dbExisting.bank_custody_ref || null,
           commission: Number(dbExisting.commission ?? commission),
           montant_vendeur: Number(dbExisting.amount ?? montantVendeur),
           vendeur_telephone: dbExisting.phone,
@@ -84,92 +106,27 @@ export async function POST(req: Request) {
     }
 
     const payoutReference = `DISB-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-    const cinetpayApiKey = process.env.CINETPAY_APIKEY;
-    const cinetpayPassword = process.env.CINETPAY_API_PASSWORD;
-    const fedapaySecret = process.env.FEDAPAY_SECRET_KEY;
 
-    let providerUsed: "cinetpay" | "fedapay" | "sandbox_disburse" = "sandbox_disburse";
+    const route = await routeOperatorPayout({
+      commandeId,
+      payoutReference,
+      amount: montantVendeur,
+      operateur,
+      telephone: sellerPhone,
+      country,
+      supabaseAdmin,
+    });
 
-    if (fedapaySecret) {
-      providerUsed = "fedapay";
-      const base =
-        process.env.FEDAPAY_ENV === "live"
-          ? "https://api.fedapay.com/v1"
-          : "https://sandbox-api.fedapay.com/v1";
-      const payoutRes = await fetch(`${base}/payouts`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${fedapaySecret}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: montantVendeur,
-          currency: { iso: "XOF" },
-          mode: operateur === "Flooz (Moov)" ? "moov_tg" : "togocel",
-          customer: {
-            phone_number: {
-              number: sellerPhone,
-              country: "TG",
-            },
-          },
-          custom_metadata: {
-            commande_id: commandeId,
-            payout_reference: payoutReference,
-          },
-        }),
-      }).catch(() => null);
-      if (payoutRes && !payoutRes.ok) {
-        return NextResponse.json(
-          { error: "Échec du transfert FedaPay vers le numéro du vendeur." },
-          { status: 502 }
-        );
-      }
-    } else if (cinetpayApiKey && cinetpayPassword) {
-      providerUsed = "cinetpay";
-      const loginRes = await fetch("https://client.cinetpay.com/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          apikey: cinetpayApiKey,
-          password: cinetpayPassword,
-          lang: "fr",
-        }),
-      }).catch(() => null);
-      const loginJson = await loginRes?.json().catch(() => ({}));
-      const token = loginJson?.data?.token;
-      if (!token) {
-        return NextResponse.json({ error: "Authentification CinetPay Transfer échouée." }, { status: 502 });
-      }
-      const digits = sellerPhone.replace(/^\+/, "");
-      const prefix = digits.slice(0, 3);
-      const local = digits.slice(3);
-      const paymentMethod = operateur === "Flooz (Moov)" ? "MOOVTG" : "TMONEYTG";
-      const transferRes = await fetch(
-        "https://client.cinetpay.com/v1/transfer/money/send/contact?lang=fr",
+    if (!route.ok) {
+      return NextResponse.json(
         {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            token,
-            data: JSON.stringify([
-              {
-                prefix,
-                phone: local,
-                amount: montantVendeur,
-                client_transaction_id: payoutReference,
-                payment_method: paymentMethod,
-              },
-            ]),
-          }),
-        }
-      ).catch(() => null);
-      const transferJson = await transferRes?.json().catch(() => ({}));
-      if (transferJson?.code !== 0) {
-        return NextResponse.json(
-          { error: "Échec du transfert CinetPay vers le numéro Mobile Money du vendeur." },
-          { status: 502 }
-        );
-      }
+          error: route.error || "Échec du transfert vers le numéro Mobile Money du vendeur.",
+          rail_layer: route.rail_layer,
+          provider_rail: route.provider_rail,
+          failover_used: route.failover_used,
+        },
+        { status: 502 }
+      );
     }
 
     mem.disbursements.set(commandeId, {
@@ -177,8 +134,30 @@ export async function POST(req: Request) {
       amount: montantVendeur,
       phone: sellerPhone,
       operator: operateur,
+      rail_layer: route.rail_layer,
+      provider_rail: route.provider_rail,
+      failover_used: route.failover_used,
+      failover_reason: route.failover_reason,
+      bank_custody_ref: route.bank_custody_ref,
       created_at: new Date().toISOString(),
     });
+
+    if (supabaseAdmin) {
+      try {
+        await supabaseAdmin.from("bank_escrow_movements").insert({
+          movement_type: "SELLER_PAYOUT_SETTLEMENT",
+          amount: montantVendeur,
+          commission_amount: commission,
+          reference: route.bank_custody_ref,
+          commande_id: commandeId,
+          rail_layer: route.rail_layer,
+          provider_rail: route.provider_rail,
+          notes: `Libération séquestre vers ${operateur} (${sellerPhone})`,
+        });
+      } catch {
+        // Non-blocking if migration #10 has not yet been applied
+      }
+    }
 
     const signature = hmacSign(`${commandeId}:${payoutReference}:${montantVendeur}:${sellerPhone}`);
 
@@ -186,7 +165,12 @@ export async function POST(req: Request) {
       success: true,
       payout_reference: payoutReference,
       payout_status: "ENVOYE",
-      provider: providerUsed,
+      provider: route.provider_rail,
+      rail_layer: route.rail_layer,
+      provider_rail: route.provider_rail,
+      failover_used: route.failover_used,
+      failover_reason: route.failover_reason,
+      bank_custody_ref: route.bank_custody_ref,
       commande_id: commandeId,
       commission,
       montant_vendeur: montantVendeur,

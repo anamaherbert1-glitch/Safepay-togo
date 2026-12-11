@@ -8,6 +8,7 @@ import {
   normalizePhoneE164,
   type PendingRechargeRecord,
 } from "@/lib/server/escrowEngine";
+import { routeOperatorCollect, WAEMU_EXPANSION_CORRIDORS } from "@/lib/server/paymentRouter";
 
 export async function POST(req: Request) {
   try {
@@ -18,7 +19,15 @@ export async function POST(req: Request) {
 
     const userId = String(body.user_id || "").trim();
     const amount = Math.round(Number(body.montant || 0));
-    const operateur = normalizeOperator(String(body.operateur || ""));
+    const country = String(body.country || "TG").trim().toUpperCase();
+    const rawOperateur = String(body.operateur || "").trim();
+    const corridor = WAEMU_EXPANSION_CORRIDORS.find((c) => c.country === country);
+    const operateur =
+      country === "TG"
+        ? normalizeOperator(rawOperateur)
+        : corridor?.operators.find((op) => op.toLowerCase() === rawOperateur.toLowerCase()) ||
+          normalizeOperator(rawOperateur) ||
+          null;
     const rawPhone = String(body.telephone || "").trim();
     const phoneVerified = Boolean(body.phone_verified);
 
@@ -39,7 +48,7 @@ export async function POST(req: Request) {
     }
     if (!operateur) {
       return NextResponse.json(
-        { error: "Choisissez Flooz (Moov) ou Mixx by Yas (Togocel)." },
+        { error: "Opérateur Mobile Money non supporté pour ce corridor." },
         { status: 400 }
       );
     }
@@ -49,108 +58,51 @@ export async function POST(req: Request) {
     }
 
     const reference = `RCH-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-    const cinetpayApiKey = process.env.CINETPAY_APIKEY;
-    const cinetpaySiteId = process.env.CINETPAY_SITE_ID;
-    const fedapaySecret = process.env.FEDAPAY_SECRET_KEY;
-
-    let aggregateur: PendingRechargeRecord["aggregateur"] = "sandbox_ussd";
-    let paymentUrl: string | null = null;
-
     const origin = new URL(req.url).origin;
-    const notifyUrl = `${origin}/api/webhooks/payment`;
 
-    if (fedapaySecret) {
-      aggregateur = "fedapay";
-      const base =
-        process.env.FEDAPAY_ENV === "live"
-          ? "https://api.fedapay.com/v1"
-          : "https://sandbox-api.fedapay.com/v1";
-      const fpRes = await fetch(`${base}/transactions`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${fedapaySecret}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          description: `Recharge portefeuille Cyenoo ${reference}`,
-          amount,
-          currency: { iso: "XOF" },
-          callback_url: `${origin}/wallet`,
-          custom_metadata: {
-            reference_operateur: reference,
-            user_id: userId,
-            operateur,
-            telephone,
-          },
-        }),
-      }).catch(() => null);
-      if (fpRes?.ok) {
-        const fpJson = await fpRes.json().catch(() => ({}));
-        const txToken = fpJson?.v1?.transaction?.payment_token || fpJson?.transaction?.payment_token;
-        if (txToken) {
-          paymentUrl =
-            process.env.FEDAPAY_ENV === "live"
-              ? `https://process.fedapay.com/${txToken}`
-              : `https://sandbox-process.fedapay.com/${txToken}`;
-        }
-      }
-    } else if (cinetpayApiKey && cinetpaySiteId) {
-      aggregateur = "cinetpay";
-      const channels = operateur === "Flooz (Moov)" ? "MOOVTG" : "TMONEYTG";
-      const cpRes = await fetch("https://api-checkout.cinetpay.com/v2/payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apikey: cinetpayApiKey,
-          site_id: cinetpaySiteId,
-          transaction_id: reference,
-          amount,
-          currency: "XOF",
-          description: `Recharge portefeuille Cyenoo (${operateur})`,
-          customer_phone_number: telephone,
-          notify_url: notifyUrl,
-          return_url: `${origin}/wallet`,
-          channels,
-          lang: "fr",
-          metadata: JSON.stringify({
-            reference_operateur: reference,
-            user_id: userId,
-            operateur,
-          }),
-        }),
-      }).catch(() => null);
-      if (cpRes?.ok) {
-        const cpJson = await cpRes.json().catch(() => ({}));
-        if (cpJson?.data?.payment_url) {
-          paymentUrl = cpJson.data.payment_url;
-        }
-      }
-    }
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseAdmin =
+      supabaseUrl && serviceKey ? createSupabaseAdmin(supabaseUrl, serviceKey) : null;
+
+    // 3-Layer Routing: Layer 1 Direct Operator -> Layer 2 InTouch Togo Failover / WAEMU -> Layer 3 Partner Bank Custody
+    const route = await routeOperatorCollect({
+      reference,
+      userId,
+      amount,
+      operateur,
+      telephone,
+      country,
+      origin,
+      supabaseAdmin,
+    });
 
     const record: PendingRechargeRecord = {
       reference_operateur: reference,
       user_id: userId,
       montant: amount,
       operateur,
+      country,
       telephone,
       statut: "EN_ATTENTE",
-      aggregateur,
+      aggregateur: route.provider_rail,
+      rail_layer: route.rail_layer,
+      failover_used: route.failover_used,
+      failover_reason: route.failover_reason,
+      bank_custody_ref: route.bank_custody_ref,
       created_at: new Date().toISOString(),
     };
 
     getServerEscrowMemory().rechargements.set(reference, record);
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (supabaseUrl && serviceKey) {
-      const admin = createSupabaseAdmin(supabaseUrl, serviceKey);
-      const { data: acc } = await admin
+    if (supabaseAdmin) {
+      const { data: acc } = await supabaseAdmin
         .from("accounts")
         .select("id")
         .eq("user_id", userId)
         .limit(1)
         .maybeSingle();
-      await admin.from("rechargements").upsert(
+      const { error: upsertErr } = await supabaseAdmin.from("rechargements").upsert(
         {
           user_id: userId,
           account_id: acc?.id ?? null,
@@ -159,14 +111,41 @@ export async function POST(req: Request) {
           telephone,
           statut: "EN_ATTENTE",
           reference_operateur: reference,
-          aggregateur,
+          aggregateur: route.provider_rail,
+          rail_layer: route.rail_layer,
+          provider_rail: route.provider_rail,
+          failover_used: route.failover_used,
+          failover_reason: route.failover_reason,
+          bank_custody_ref: route.bank_custody_ref,
         },
         { onConflict: "reference_operateur" }
       );
+
+      if (upsertErr) {
+        // Fallback if V3 rail columns are not yet migrated on remote DB
+        await supabaseAdmin.from("rechargements").upsert(
+          {
+            user_id: userId,
+            account_id: acc?.id ?? null,
+            montant: amount,
+            operateur,
+            telephone,
+            statut: "EN_ATTENTE",
+            reference_operateur: reference,
+            aggregateur: route.provider_rail,
+          },
+          { onConflict: "reference_operateur" }
+        );
+      }
     }
 
     // Signed USSD webhook validation token (server-verifiable only by /api/webhooks/payment)
     const ussdAuthToken = hmacSign(`${reference}:${userId}:${amount}:${operateur}`);
+    const railNote = route.failover_used
+      ? `Bascule automatique vers InTouch Togo activée.`
+      : route.rail_layer === "1_direct_operator"
+        ? `Connexion directe opérateur (${operateur}).`
+        : `Routage agréé InTouch (${country}).`;
 
     return NextResponse.json({
       success: true,
@@ -174,11 +153,17 @@ export async function POST(req: Request) {
       reference_operateur: reference,
       montant: amount,
       operateur,
+      country,
       telephone,
-      aggregateur,
-      payment_url: paymentUrl,
+      aggregateur: route.provider_rail,
+      rail_layer: route.rail_layer,
+      provider_rail: route.provider_rail,
+      failover_used: route.failover_used,
+      failover_reason: route.failover_reason,
+      bank_custody_ref: route.bank_custody_ref,
+      payment_url: route.payment_url,
       ussd_challenge: ussdAuthToken,
-      message: `Push USSD envoyé au ${telephone} via ${operateur}. En attente de confirmation par webhook.`,
+      message: `Push USSD envoyé au ${telephone} via ${operateur}. ${railNote} En attente de confirmation par webhook.`,
     });
   } catch (err) {
     return NextResponse.json(

@@ -41,6 +41,8 @@ const entryLabels: Record<string, string> = {
   credit: "Crédit",
   debit: "Débit",
   deposit: "Rechargement confirmé (Webhook)",
+  direct_qr_send: "Envoi direct QR (sans escrow)",
+  direct_qr_receive: "Réception directe QR",
   dispute_refund: "Remboursement suite à litige",
   admin_credit: "Crédit administrateur",
   admin_debit: "Ajustement administrateur",

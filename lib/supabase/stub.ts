@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { deriveCyenooAccountCode } from "@/lib/qrEscrow";
 
 export const STORE_KEY = "cyenoo-test-mode-store-v1";
 export const CYENOO_STORE_EVENT = "cyenoo-store-updated";
@@ -36,6 +37,7 @@ export type TestStore = {
     kyc_status: string;
     payout_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
     payout_phone: string;
+    qr_code?: string;
     created_at: string;
     updated_at: string;
   } | null;
@@ -95,6 +97,10 @@ export type TestStore = {
   extra_users: Row[];
   withdrawals: Row[];
   audit_logs: Row[];
+  payment_rails?: Row[];
+  partner_bank_custody?: Row;
+  bank_escrow_movements?: Row[];
+  qr_transfers?: Row[];
 };
 
 const listeners = new Set<(event: string, session: any) => void>();
@@ -242,6 +248,7 @@ function defaultStore(): TestStore {
         phone: "+22890112233",
         payout_operator: "Mixx by Yas (Togocel)",
         payout_phone: "+22890112233",
+        qr_code: deriveCyenooAccountCode("u-demo-2", "+22890112233"),
         country: "TG",
         role: "user",
         phone_verified: true,
@@ -259,6 +266,7 @@ function defaultStore(): TestStore {
         phone: "+22898445566",
         payout_operator: "Flooz (Moov)",
         payout_phone: "+22898445566",
+        qr_code: deriveCyenooAccountCode("u-demo-3", "+22898445566"),
         country: "TG",
         role: "user",
         phone_verified: true,
@@ -276,10 +284,69 @@ function defaultStore(): TestStore {
         id: uuid(),
         action: "escrow_v2_initialized",
         actor: "Cyenoo Escrow Engine",
-        details: "Architecture Portefeuille Prépayé & Escrow strict activée (solde initial : 0 FCFA)",
+        details: "Architecture 3 Couches (Direct + Secours InTouch + Banque Partenaire) initialisée",
         created_at: nowIso(0),
       },
     ],
+    payment_rails: [
+      {
+        code: "moov_flooz_direct",
+        label: "Moov Flooz Direct (Togo)",
+        layer: "1_direct_operator",
+        status: "active",
+        countries: ["TG"],
+        operators: ["Flooz (Moov)"],
+        failover_target: "intouch_togo",
+        last_error: null,
+        updated_at: nowIso(0),
+      },
+      {
+        code: "yas_mixx_direct",
+        label: "Yas Mixx / T-Money Direct (Togo)",
+        layer: "1_direct_operator",
+        status: "active",
+        countries: ["TG"],
+        operators: ["Mixx by Yas (Togocel)"],
+        failover_target: "intouch_togo",
+        last_error: null,
+        updated_at: nowIso(0),
+      },
+      {
+        code: "intouch_togo",
+        label: "InTouch Togo & UEMOA (Secours + Expansion)",
+        layer: "2_licensed_aggregator",
+        status: "active",
+        countries: ["TG", "BJ", "CI", "SN", "BF", "ML", "NE"],
+        operators: ["Flooz (Moov)", "Mixx by Yas (Togocel)", "MTN MoMo", "Moov Money", "Orange Money", "Wave", "Free Money"],
+        failover_target: null,
+        last_error: null,
+        updated_at: nowIso(0),
+      },
+      {
+        code: "partner_bank_escrow",
+        label: "Banque Partenaire (Cantonnement Séquestre)",
+        layer: "3_partner_bank",
+        status: "active",
+        countries: ["TG", "BJ", "CI", "SN"],
+        operators: ["XOF Cantonment Trust"],
+        failover_target: null,
+        last_error: null,
+        updated_at: nowIso(0),
+      },
+    ],
+    partner_bank_custody: {
+      id: "cyenoo_cantonment_main",
+      bank_name: "Banque Partenaire UEMOA (Séquestre BCEAO)",
+      account_reference: "TG00-XXXX-ESCROW-001",
+      bceao_zone: "UEMOA / XOF",
+      cantonment_balance: 0,
+      locked_escrow_total: 0,
+      available_wallet_float: 0,
+      settlement_status: "RECONCILED",
+      last_reconciled_at: nowIso(0),
+    },
+    bank_escrow_movements: [],
+    qr_transfers: [],
   };
 }
 
@@ -970,26 +1037,32 @@ export function createStubSupabaseClient(): SupabaseClient {
 
       switch (fn) {
         case "is_admin":
-          return { data: true, error: null };
+          return { data: Boolean(store.session), error: null };
 
         case "get_my_profile": {
           if (!store.session) return { data: null, error: null };
           if (!store.profile) {
+            const pPhone = store.session.user.phone || "+22890000000";
             return {
               data: {
                 id: userId,
                 full_name: null,
-                phone: store.session.user.phone,
+                phone: pPhone,
                 country: store.session.user.user_metadata.country || "TG",
                 role: store.session.user.user_metadata.role || "user",
                 phone_verified: true,
                 avatar_url: "",
                 kyc_status: "verified",
                 payout_operator: "Mixx by Yas (Togocel)",
-                payout_phone: store.session.user.phone,
+                payout_phone: pPhone,
+                qr_code: deriveCyenooAccountCode(userId, pPhone),
               },
               error: null,
             };
+          }
+          if (!store.profile.qr_code) {
+            store.profile.qr_code = deriveCyenooAccountCode(store.profile.id, store.profile.phone);
+            saveStore(store);
           }
           return { data: store.profile, error: null };
         }
@@ -1007,6 +1080,7 @@ export function createStubSupabaseClient(): SupabaseClient {
           const payoutPhone = normalizePhone(
             args.p_payout_phone || store.session.user.user_metadata.payout_phone || store.profile?.payout_phone || phone
           );
+          const qrCode = store.profile?.qr_code || deriveCyenooAccountCode(userId, phone);
 
           store.profile = {
             id: userId,
@@ -1019,6 +1093,7 @@ export function createStubSupabaseClient(): SupabaseClient {
             kyc_status: "verified",
             payout_operator: payoutOperator,
             payout_phone: payoutPhone,
+            qr_code: qrCode,
             created_at: store.profile?.created_at || nowIso(0),
             updated_at: nowIso(0),
           };
@@ -1532,13 +1607,13 @@ export function createStubSupabaseClient(): SupabaseClient {
           const transferCode = String(args.p_transfer_code || `QRT-${Date.now()}`);
           const phone = normalizePhone(args.p_recipient_phone);
           const operator = normalizeEscrowOperator(args.p_recipient_operator);
-          const desc = String(args.p_description || "Transfert direct QR");
+          const desc = String(args.p_description || "Envoi direct QR");
           const payoutRef = String(args.p_payout_reference || `QRDIR-${Date.now()}`);
           if (!Number.isFinite(amount) || amount <= 0) {
             return { data: null, error: { message: "Montant invalide." } };
           }
           if (store.wallet.balance < amount) {
-            return { data: null, error: { message: "Solde insuffisant pour ce transfert direct." } };
+            return { data: null, error: { message: "Solde insuffisant pour cet envoi direct." } };
           }
           if (store.disbursements.some((d) => d.commande_id === transferCode)) {
             return { data: { already_sent: true, wallet: store.wallet }, error: null };
@@ -1548,16 +1623,21 @@ export function createStubSupabaseClient(): SupabaseClient {
           store.wallet.solde = store.wallet.balance;
           store.wallet.updated_at = nowIso(0);
 
+          const matchedRecipient = store.extra_users.find((u) => normalizePhone(u.phone) === phone);
+          if (matchedRecipient) {
+            matchedRecipient.wallet_balance = Number(matchedRecipient.wallet_balance || 0) + amount;
+          }
+
           store.wallet_ledger.unshift({
             id: uuid(),
             wallet_id: store.wallet.id,
-            entry_type: "debit",
+            entry_type: "direct_qr_send",
             amount,
             balance_before: balBefore,
             balance_after: store.wallet.balance,
             locked_before: store.wallet.locked_balance,
             locked_after: store.wallet.locked_balance,
-            description: `Transfert direct QR (${transferCode}) → ${phone} (${operator})`,
+            description: `Envoi direct QR (${transferCode}) → ${matchedRecipient?.full_name || phone} (${operator})`,
             created_at: nowIso(0),
           });
 
@@ -1567,7 +1647,7 @@ export function createStubSupabaseClient(): SupabaseClient {
             commande_id: transferCode,
             account_id: store.wallet.account_id,
             buyer_phone: normalizePhone(store.profile?.phone || store.session?.user?.phone),
-            seller_id: null,
+            seller_id: matchedRecipient?.id || null,
             seller_phone: phone,
             seller_country: "TG",
             description: `${desc} (Direct QR)`,
@@ -1610,8 +1690,8 @@ export function createStubSupabaseClient(): SupabaseClient {
           store.notifications.unshift({
             id: uuid(),
             user_id: userId,
-            title: "Transfert direct QR envoyé",
-            message: `${amount.toLocaleString("fr-FR")} F envoyés directement vers ${phone} (${operator}). Réf : ${payoutRef}`,
+            title: "Envoi QR direct effectué",
+            message: `${amount.toLocaleString("fr-FR")} F envoyés directement vers ${matchedRecipient?.full_name || phone} (${operator}) sans escrow. Réf : ${payoutRef}`,
             is_read: false,
             created_at: nowIso(0),
           });
@@ -1796,8 +1876,41 @@ export function createStubSupabaseClient(): SupabaseClient {
           const action = String(args.p_action || "");
           const prev = tx.status;
           const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
+          const actor = store.profile?.phone || store.session?.user?.phone || "Super Admin";
 
-          if (action === "ship" || action === "EXPEDIE") {
+          if (action === "open_dispute" || action === "dispute") {
+            if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE" || tx.status === "completed" || tx.status === "cancelled") {
+              return { data: null, error: { message: "Impossible d'ouvrir un litige sur une commande déjà clôturée." } };
+            }
+            const motif = String(args.p_reason || "Litige ouvert par Super Admin").trim();
+            tx.status = "disputed";
+            tx.escrow_statut = "LITIGE";
+            tx.updated_at = nowIso(0);
+            const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+            if (esc) {
+              esc.statut = "LITIGE";
+              esc.updated_at = nowIso(0);
+            }
+            const dispute = {
+              id: uuid(),
+              transaction_id: tx.id,
+              commande_id: tx.commande_id,
+              opened_by: userId,
+              opened_by_name: "Super Admin",
+              opened_by_phone: actor,
+              category: motif,
+              reason: motif,
+              description: motif,
+              seller_response: null,
+              buyer_evidence_urls: [],
+              seller_evidence_urls: [],
+              status: "open",
+              resolution: null,
+              created_at: nowIso(0),
+            };
+            store.disputes.unshift(dispute);
+            pushAudit(store, "admin_open_dispute", `Litige ouvert pour ${tx.commande_id} — ${motif}`, actor);
+          } else if (action === "ship" || action === "EXPEDIE") {
             const shippedAt = nowIso(0);
             const autoReleaseAt = nowIso(72 * 3600 * 1000);
             tx.status = "delivered";
@@ -1811,55 +1924,69 @@ export function createStubSupabaseClient(): SupabaseClient {
               esc.expedie_at = shippedAt;
               esc.auto_release_at = autoReleaseAt;
             }
-            store.notifications.unshift({
-              id: uuid(),
-              user_id: userId,
-              title: `Colis expédié — ${tx.commande_id}`,
-              message: `La commande ${tx.commande_id} (${tx.description}) a été marquée expédiée.`,
-              is_read: false,
-              created_at: shippedAt,
-            });
-            pushAudit(store, "tx_marked_shipped", `Commande ${tx.commande_id} marquée EXPEDIE`);
-          } else if (action === "completed" || action === "release") {
+            pushAudit(store, "tx_marked_shipped", `Commande ${tx.commande_id} marquée EN_LIVRAISON`, actor);
+          } else if (action === "completed" || action === "release" || action === "release_seller") {
+            if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE" || tx.status === "completed" || tx.status === "cancelled") {
+              return { data: null, error: { message: "Double paiement bloqué : commande déjà clôturée." } };
+            }
+            const alreadyPaid = store.disbursements.some(
+              (d) =>
+                (d.transaction_id === tx.id || d.commande_id === tx.commande_id) &&
+                ["ENVOYE", "ENVOYE_DIRECT", "ENVOYE_MANUEL"].includes(String(d.statut || d.status || ""))
+            );
+            if (alreadyPaid) {
+              return { data: null, error: { message: "Double paiement bloqué : payout déjà effectué." } };
+            }
+            if (store.wallet.locked_balance < escrow) {
+              return { data: null, error: { message: "Solde bloqué en escrow insuffisant." } };
+            }
             await settleReleaseToSeller(
               store,
               tx,
-              "Fonds libérés vers le numéro vendeur par l'administrateur",
+              "Fonds libérés vers le numéro vendeur par Super Admin",
               userId,
               args.p_payout_reference
             );
-          } else if (action === "cancelled" || action === "refund") {
+            pushAudit(store, "admin_release_seller", `Payout vendeur pour ${tx.commande_id} (${escrow} F)`, actor);
+          } else if (action === "cancelled" || action === "refund" || action === "refund_buyer") {
+            if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE" || tx.status === "completed" || tx.status === "cancelled") {
+              return { data: null, error: { message: "Double opération bloquée : commande déjà clôturée." } };
+            }
+            if (store.wallet.locked_balance < escrow) {
+              return { data: null, error: { message: "Solde bloqué en escrow insuffisant pour rembourser." } };
+            }
             tx.status = "cancelled";
             tx.escrow_statut = "REMBOURSE";
             tx.funding_status = "refunded";
             tx.updated_at = nowIso(0);
             const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
-            if (esc) esc.statut = "REMBOURSE";
+            if (esc) {
+              esc.statut = "REMBOURSE";
+              esc.montant_bloque = 0;
+            }
             const before = store.wallet.balance;
             const lockedBefore = store.wallet.locked_balance;
-            if (lockedBefore >= escrow) {
-              store.wallet.locked_balance -= escrow;
-              store.wallet.balance += escrow;
-              store.wallet.solde = store.wallet.balance;
-              store.wallet_ledger.unshift({
-                id: uuid(),
-                wallet_id: store.wallet.id,
-                entry_type: "refund",
-                amount: escrow,
-                balance_before: before,
-                balance_after: store.wallet.balance,
-                locked_before: lockedBefore,
-                locked_after: store.wallet.locked_balance,
-                description: `Remboursement admin vers portefeuille — ${tx.commande_id}`,
-                created_at: nowIso(0),
-              });
-            }
+            store.wallet.locked_balance -= escrow;
+            store.wallet.balance += escrow;
+            store.wallet.solde = store.wallet.balance;
+            store.wallet_ledger.unshift({
+              id: uuid(),
+              wallet_id: store.wallet.id,
+              entry_type: "refund",
+              amount: escrow,
+              balance_before: before,
+              balance_after: store.wallet.balance,
+              locked_before: lockedBefore,
+              locked_after: store.wallet.locked_balance,
+              description: `Remboursement admin vers portefeuille — ${tx.commande_id}`,
+              created_at: nowIso(0),
+            });
             store.transaction_status_history.push({
               id: uuid(),
               transaction_id: tx.id,
               from_status: prev,
               to_status: "REMBOURSE",
-              reason: "Remboursée vers le portefeuille acheteur par l'administrateur",
+              reason: "Remboursée vers le portefeuille acheteur par Super Admin",
               created_at: nowIso(0),
             });
             store.notifications.unshift({
@@ -1870,8 +1997,47 @@ export function createStubSupabaseClient(): SupabaseClient {
               is_read: false,
               created_at: nowIso(0),
             });
-            pushAudit(store, "tx_admin_refunded", `Commande ${tx.commande_id} remboursée vers portefeuille acheteur`);
+            pushAudit(store, "admin_refund_buyer", `Remboursement acheteur pour ${tx.commande_id} (${escrow} F)`, actor);
           }
+          saveStore(store);
+          return { data: true, error: null };
+        }
+
+        case "admin_payout_action": {
+          const cmdId = String(args.p_commande_id || "").trim();
+          const pAction = String(args.p_action || "").trim();
+          const disb = store.disbursements.find((d) => d.commande_id === cmdId);
+          const actor = store.profile?.phone || store.session?.user?.phone || "Super Admin";
+          if (!disb) return { data: null, error: { message: "Payout introuvable." } };
+          if (["ENVOYE", "ENVOYE_DIRECT", "ENVOYE_MANUEL"].includes(String(disb.statut || disb.status || ""))) {
+            return { data: null, error: { message: "Double paiement bloqué : ce payout est déjà envoyé." } };
+          }
+          if (pAction === "mark_manual") {
+            const ref = String(args.p_manual_reference || "").trim();
+            if (ref.length < 3) return { data: null, error: { message: "Référence manuelle invalide." } };
+            disb.statut = "ENVOYE_MANUEL";
+            disb.status = "ENVOYE_MANUEL";
+            disb.manual_reference = ref;
+            disb.payout_reference = ref;
+            disb.updated_at = nowIso(0);
+            pushAudit(store, "payout_mark_manual", `Payout manuel ${cmdId} — Réf : ${ref}`, actor);
+          } else {
+            const ref = String(args.p_payout_reference || `RTRY-${Date.now().toString().slice(-6)}`);
+            disb.statut = "ENVOYE";
+            disb.status = "ENVOYE";
+            disb.payout_reference = ref;
+            disb.reason = null;
+            disb.failure_reason = null;
+            disb.updated_at = nowIso(0);
+            pushAudit(store, `payout_${pAction}`, `Payout ${cmdId} envoyé — Réf : ${ref}`, actor);
+          }
+          saveStore(store);
+          return { data: disb, error: null };
+        }
+
+        case "admin_log_action": {
+          const actor = store.profile?.phone || store.session?.user?.phone || "Super Admin";
+          pushAudit(store, String(args.p_action || "admin_action"), String(args.p_details || ""), actor);
           saveStore(store);
           return { data: true, error: null };
         }
@@ -1946,65 +2112,146 @@ export function createStubSupabaseClient(): SupabaseClient {
 
         case "admin_resolve_dispute": {
           const d = store.disputes.find((x) => x.id === args.p_dispute_id);
-          if (d) {
-            const releaseSeller = args.p_resolution_action === "release_seller";
-            d.status = releaseSeller ? "resolved_seller" : "resolved_buyer";
-            d.resolution =
-              args.p_resolution ||
-              (releaseSeller
-                ? "Fonds transférés vers le numéro du vendeur après examen admin."
-                : "Montant remboursé vers le portefeuille de l'acheteur.");
-            const tx = store.transactions.find((t) => t.id === d.transaction_id);
-            if (tx) {
-              const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
-              const prev = tx.status;
-              if (releaseSeller) {
-                await settleReleaseToSeller(store, tx, d.resolution, userId, args.p_payout_reference);
-              } else {
-                tx.status = "cancelled";
-                tx.escrow_statut = "REMBOURSE";
-                tx.funding_status = "refunded";
-                const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
-                if (esc) esc.statut = "REMBOURSE";
-                if (store.wallet.locked_balance >= escrow) {
-                  const before = store.wallet.balance;
-                  const lockedBefore = store.wallet.locked_balance;
-                  store.wallet.locked_balance -= escrow;
-                  store.wallet.balance += escrow;
-                  store.wallet.solde = store.wallet.balance;
-                  store.wallet_ledger.unshift({
-                    id: uuid(),
-                    wallet_id: store.wallet.id,
-                    entry_type: "dispute_refund",
-                    amount: escrow,
-                    balance_before: before,
-                    balance_after: store.wallet.balance,
-                    locked_before: lockedBefore,
-                    locked_after: store.wallet.locked_balance,
-                    description: `Litige résolu (remboursement acheteur) — ${tx.commande_id}`,
-                    created_at: nowIso(0),
-                  });
-                }
-                tx.updated_at = nowIso(0);
-                store.transaction_status_history.push({
-                  id: uuid(),
-                  transaction_id: tx.id,
-                  from_status: prev,
-                  to_status: "REMBOURSE",
-                  reason: d.resolution,
-                  created_at: nowIso(0),
-                });
-                store.notifications.unshift({
-                  id: uuid(),
-                  user_id: userId,
-                  title: `Litige clôturé — ${tx.commande_id}`,
-                  message: `${escrow.toLocaleString("fr-FR")} F remboursés vers votre portefeuille.`,
-                  is_read: false,
-                  created_at: nowIso(0),
-                });
-              }
+          if (!d) return { data: null, error: { message: "Litige introuvable." } };
+          if (d.status !== "open" && d.status !== "under_review") {
+            return { data: null, error: { message: "Ce litige est déjà clôturé." } };
+          }
+          const tx = store.transactions.find((t) => t.id === d.transaction_id);
+          if (!tx) return { data: null, error: { message: "Commande liée introuvable." } };
+          if (tx.escrow_statut === "LIBERE" || tx.escrow_statut === "REMBOURSE" || tx.status === "completed" || tx.status === "cancelled") {
+            return { data: null, error: { message: "Double règlement bloqué : commande déjà clôturée." } };
+          }
+
+          const escrow = Number(tx.escrow_amount ?? tx.amount ?? 0);
+          if (store.wallet.locked_balance < escrow) {
+            return { data: null, error: { message: "Solde bloqué en escrow insuffisant." } };
+          }
+
+          const actor = store.profile?.phone || store.session?.user?.phone || "Super Admin";
+          const action = String(args.p_resolution_action || "");
+          const prev = tx.status;
+
+          if (action === "release_seller") {
+            const alreadyPaid = store.disbursements.some(
+              (item) =>
+                (item.transaction_id === tx.id || item.commande_id === tx.commande_id) &&
+                ["ENVOYE", "ENVOYE_DIRECT", "ENVOYE_MANUEL"].includes(String(item.statut || item.status || ""))
+            );
+            if (alreadyPaid) {
+              return { data: null, error: { message: "Double paiement bloqué : payout déjà envoyé." } };
             }
-            pushAudit(store, "dispute_resolved", `Litige ${d.id} → ${d.status} (${d.resolution})`);
+            d.status = "resolved_seller";
+            d.resolution = args.p_resolution || "Fonds transférés au vendeur après décision Super Admin.";
+            await settleReleaseToSeller(store, tx, d.resolution, userId, args.p_payout_reference);
+            pushAudit(store, "dispute_pay_seller", `Litige ${tx.commande_id} → Payer vendeur`, actor);
+          } else if (action === "split") {
+            const buyerAmt = Math.round(Number(args.p_buyer_amount ?? 0));
+            const sellerAmt = Math.round(Number(args.p_seller_amount ?? 0));
+            const motif = String(args.p_resolution || "").trim();
+            if (!motif || buyerAmt < 0 || sellerAmt < 0 || buyerAmt + sellerAmt <= 0 || buyerAmt + sellerAmt > escrow) {
+              return { data: null, error: { message: "Montants de partage ou motif invalides." } };
+            }
+            const lockedBefore = store.wallet.locked_balance;
+            const before = store.wallet.balance;
+            store.wallet.locked_balance -= escrow;
+            store.wallet.balance += buyerAmt;
+            store.wallet.solde = store.wallet.balance;
+
+            if (buyerAmt > 0) {
+              store.wallet_ledger.unshift({
+                id: uuid(),
+                wallet_id: store.wallet.id,
+                entry_type: "dispute_refund",
+                amount: buyerAmt,
+                balance_before: before,
+                balance_after: store.wallet.balance,
+                locked_before: lockedBefore,
+                locked_after: store.wallet.locked_balance,
+                description: `Partage litige (part acheteur) — ${tx.commande_id}`,
+                created_at: nowIso(0),
+              });
+            }
+
+            const remainderComm = Math.max(0, escrow - buyerAmt - sellerAmt);
+            if (remainderComm > 0) {
+              store.enterprise_account.solde = Number(store.enterprise_account.solde || 0) + remainderComm;
+            }
+
+            const target = resolveSellerPayoutTarget(store, tx);
+            const payoutRef = args.p_payout_reference || `SPL-${Date.now().toString().slice(-6)}`;
+            if (sellerAmt > 0) {
+              store.disbursements.unshift({
+                id: uuid(),
+                commande_id: tx.commande_id,
+                transaction_id: tx.id,
+                vendeur_telephone: target.phone,
+                vendeur_operateur: target.operator,
+                montant_brut: escrow,
+                commission_cyenoo: remainderComm,
+                montant_vendeur: sellerAmt,
+                payout_reference: payoutRef,
+                statut: "ENVOYE",
+                reason: motif,
+                created_at: nowIso(0),
+              });
+            }
+
+            tx.status = "completed";
+            tx.escrow_statut = "LIBERE";
+            tx.payout_reference = sellerAmt > 0 ? payoutRef : null;
+            tx.payout_status = sellerAmt > 0 ? "ENVOYE" : "REMBOURSE";
+            tx.updated_at = nowIso(0);
+            const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+            if (esc) {
+              esc.statut = "LIBERE";
+              esc.montant_bloque = 0;
+              esc.payout_reference = tx.payout_reference;
+              esc.payout_status = tx.payout_status;
+            }
+
+            d.status = "resolved_split";
+            d.split_buyer_amount = buyerAmt;
+            d.split_seller_amount = sellerAmt;
+            d.resolution = `Partage : ${buyerAmt} F acheteur / ${sellerAmt} F vendeur — ${motif}`;
+            pushAudit(store, "dispute_split", `Litige ${tx.commande_id} partagé (${buyerAmt} F / ${sellerAmt} F) — ${motif}`, actor);
+          } else {
+            d.status = "resolved_buyer";
+            d.resolution = args.p_resolution || "Montant remboursé vers le portefeuille de l'acheteur.";
+            tx.status = "cancelled";
+            tx.escrow_statut = "REMBOURSE";
+            tx.funding_status = "refunded";
+            const esc = store.transactions_escrow.find((e) => e.transaction_id === tx.id);
+            if (esc) {
+              esc.statut = "REMBOURSE";
+              esc.montant_bloque = 0;
+            }
+            const before = store.wallet.balance;
+            const lockedBefore = store.wallet.locked_balance;
+            store.wallet.locked_balance -= escrow;
+            store.wallet.balance += escrow;
+            store.wallet.solde = store.wallet.balance;
+            store.wallet_ledger.unshift({
+              id: uuid(),
+              wallet_id: store.wallet.id,
+              entry_type: "dispute_refund",
+              amount: escrow,
+              balance_before: before,
+              balance_after: store.wallet.balance,
+              locked_before: lockedBefore,
+              locked_after: store.wallet.locked_balance,
+              description: `Litige résolu (remboursement acheteur) — ${tx.commande_id}`,
+              created_at: nowIso(0),
+            });
+            tx.updated_at = nowIso(0);
+            store.transaction_status_history.push({
+              id: uuid(),
+              transaction_id: tx.id,
+              from_status: prev,
+              to_status: "REMBOURSE",
+              reason: d.resolution,
+              created_at: nowIso(0),
+            });
+            pushAudit(store, "dispute_refund_buyer", `Litige ${tx.commande_id} → Rembourser acheteur (${escrow} F)`, actor);
           }
           saveStore(store);
           return { data: true, error: null };
@@ -2110,6 +2357,69 @@ export function createStubSupabaseClient(): SupabaseClient {
             },
             error: null,
           };
+
+        case "admin_infrastructure_summary": {
+          const def = defaultStore();
+          const rails = store.payment_rails?.length ? store.payment_rails : def.payment_rails!;
+          const avail = Number(store.wallet.balance || 0);
+          const locked = Number(store.wallet.locked_balance || 0);
+          const bank = {
+            ...(store.partner_bank_custody || def.partner_bank_custody!),
+            available_wallet_float: avail,
+            locked_escrow_total: locked,
+            cantonment_balance: avail + locked,
+            last_reconciled_at: nowIso(0),
+          };
+          return {
+            data: {
+              rails,
+              bank_custody: bank,
+              enterprise_balance: Number(store.enterprise_account.solde || 0),
+              recent_movements: store.bank_escrow_movements || [],
+            },
+            error: null,
+          };
+        }
+
+        case "admin_set_payment_rail_status": {
+          const def = defaultStore();
+          if (!store.payment_rails?.length) store.payment_rails = def.payment_rails!;
+          const r = store.payment_rails.find((x) => x.code === args.p_code);
+          if (!r) return { data: null, error: { message: "payment_rail_not_found" } };
+          r.status = args.p_status;
+          r.last_error = args.p_status === "active" ? null : args.p_reason || null;
+          r.updated_at = nowIso(0);
+          pushAudit(store, "payment_rail_status_updated", `${r.code} → ${r.status}`);
+          saveStore(store);
+          return { data: r, error: null };
+        }
+
+        case "admin_update_partner_bank": {
+          const def = defaultStore();
+          const bank = store.partner_bank_custody || def.partner_bank_custody!;
+          bank.bank_name = String(args.p_bank_name || bank.bank_name).trim();
+          bank.account_reference = String(args.p_account_reference || bank.account_reference).trim();
+          bank.last_reconciled_at = nowIso(0);
+          store.partner_bank_custody = bank;
+          pushAudit(store, "partner_bank_updated", `${bank.bank_name} (${bank.account_reference})`);
+          saveStore(store);
+          return { data: bank, error: null };
+        }
+
+        case "admin_list_qr_transfers":
+          return { data: { items: store.qr_transfers || [] }, error: null };
+
+        case "admin_cancel_qr_transfer": {
+          const list = store.qr_transfers || [];
+          const row = list.find((q) => q.id === args.p_transfer_id);
+          if (row && row.statut !== "ENVOYE_DIRECT") {
+            row.statut = "ANNULE";
+            row.ussd_message = args.p_reason || "Annulé par administration Cyenoo";
+            pushAudit(store, "admin_cancel_qr_transfer", `${row.transfer_code}`);
+            saveStore(store);
+          }
+          return { data: row || { statut: "ANNULE" }, error: null };
+        }
 
         case "get_public_settings":
           return { data: { mode: "escrow_v2", currency: "XOF" }, error: null };
