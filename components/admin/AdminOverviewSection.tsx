@@ -10,7 +10,6 @@ import {
   Headphones,
   Landmark,
   Network,
-  QrCode,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -19,7 +18,6 @@ import {
   type AdminDisputeItem,
   type AdminInfrastructureSummary,
   type AdminOverviewStats,
-  type AdminQrTransferItem,
   type AdminRechargeItem,
   type AdminSection,
   type AdminSupportTicket,
@@ -34,7 +32,6 @@ type Props = {
   stats: AdminOverviewStats;
   enterpriseBalance: number;
   infrastructure: AdminInfrastructureSummary;
-  qrTransfers: AdminQrTransferItem[];
   disbursements: AdminDisbursementItem[];
   series: TimeseriesPoint[];
   days: number;
@@ -51,7 +48,6 @@ export function AdminOverviewSection({
   stats,
   enterpriseBalance,
   infrastructure,
-  qrTransfers,
   disbursements,
   series,
   days,
@@ -75,10 +71,6 @@ export function AdminOverviewSection({
 
   const layer1Rails = infrastructure.rails.filter((r) => r.layer === "1_direct_operator");
   const failoverActive = layer1Rails.some((r) => r.status === "down" || r.status === "degraded");
-  const qrSentCount = qrTransfers.filter((q) => q.statut === "ENVOYE_DIRECT").length;
-  const qrPendingCount = qrTransfers.filter(
-    (q) => q.statut === "EN_ATTENTE_SCAN" || q.statut === "SCANNE_ATTENTE_BIOMETRIE"
-  ).length;
 
   const activeLockedOrders = recentTx.filter((tx) => {
     const st = String(tx.escrow_statut || tx.status || "").toUpperCase();
@@ -202,29 +194,21 @@ export function AdminOverviewSection({
             {failedPayoutsCount}
           </strong>
           <span className="cs-kpi-meta">
-            {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingRechargements.length} recharge{pendingRechargements.length > 1 ? "s" : ""} · {qrSentCount} QR
+            {openTickets.length} ticket{openTickets.length > 1 ? "s" : ""} · {pendingRechargements.length} recharge{pendingRechargements.length > 1 ? "s" : ""}
           </span>
         </button>
       </div>
 
-      {/* Live 3-Layer Infrastructure + Direct QR Summary Strip */}
+      {/* Live 3-Layer Infrastructure Summary Strip */}
       <section className="cs-card" style={{ display: "grid", gap: 14 }}>
         <div className="cs-card-head" style={{ marginBottom: 0 }}>
           <div>
-            <h2 className="cs-card-title">Supervision Architecture 3 Couches &amp; QR Direct</h2>
+            <h2 className="cs-card-title">Supervision Architecture 3 Couches</h2>
             <p className="cs-card-sub">
               Routage Moov Flooz / Yas Mixx, secours InTouch Togo, expansion UEMOA et séquestre bancaire
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="cs-btn cs-btn-secondary cs-btn-sm"
-              onClick={() => onNavigate("operations", "qr")}
-            >
-              <QrCode size={14} />
-              <span>QR Directs ({qrTransfers.length})</span>
-            </button>
             <button
               type="button"
               className="cs-btn cs-btn-primary cs-btn-sm"
@@ -262,7 +246,7 @@ export function AdminOverviewSection({
                   Couche 2 · InTouch Togo &amp; Expansion UEMOA
                 </strong>
                 <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                  Corridors : TG · BJ · CI · SN · QR en attente : {qrPendingCount}
+                  Corridors : TG · BJ · CI · SN
                 </span>
               </div>
             </div>

@@ -56,32 +56,6 @@ export type PendingRechargeRecord = {
   confirmed_at?: string;
 };
 
-export type DirectQrTransferStatus =
-  | "EN_ATTENTE_SCAN"
-  | "SCANNE_ATTENTE_BIOMETRIE"
-  | "ENVOYE_DIRECT"
-  | "ANNULE";
-
-export type DirectQrTransferRecord = {
-  id: string;
-  transfer_code: string;
-  sender_user_id: string;
-  sender_phone: string;
-  sender_name: string;
-  recipient_phone: string;
-  recipient_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
-  montant: number;
-  description: string;
-  statut: DirectQrTransferStatus;
-  scanned_by_user_id?: string | null;
-  scanned_by_phone?: string | null;
-  scanned_at?: string | null;
-  payout_reference?: string | null;
-  ussd_message?: string | null;
-  confirmed_at?: string | null;
-  created_at: string;
-};
-
 export type WebhookLogRecord = {
   id: string;
   created_at: string;
@@ -128,7 +102,6 @@ export type ServerDisbursementRecord = {
 type GlobalEscrowState = {
   rechargements: Map<string, PendingRechargeRecord>;
   disbursements: Map<string, ServerDisbursementRecord>;
-  qrTransfers: Map<string, DirectQrTransferRecord>;
   webhookLogs: WebhookLogRecord[];
   adminAuditLogs: ServerAuditRecord[];
 };
@@ -138,14 +111,12 @@ if (!g.__cyenooEscrowServer) {
   g.__cyenooEscrowServer = {
     rechargements: new Map(),
     disbursements: new Map(),
-    qrTransfers: new Map(),
     webhookLogs: [],
     adminAuditLogs: [],
   };
 }
 
 export function getServerEscrowMemory(): GlobalEscrowState {
-  if (!g.__cyenooEscrowServer!.qrTransfers) g.__cyenooEscrowServer!.qrTransfers = new Map();
   if (!g.__cyenooEscrowServer!.webhookLogs) g.__cyenooEscrowServer!.webhookLogs = [];
   if (!g.__cyenooEscrowServer!.adminAuditLogs) g.__cyenooEscrowServer!.adminAuditLogs = [];
   return g.__cyenooEscrowServer!;

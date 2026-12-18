@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deriveCyenooAccountCode } from "@/lib/qrEscrow";
 
 export const STORE_KEY = "cyenoo-test-mode-store-v1";
 export const CYENOO_STORE_EVENT = "cyenoo-store-updated";
@@ -37,7 +36,6 @@ export type TestStore = {
     kyc_status: string;
     payout_operator: "Flooz (Moov)" | "Mixx by Yas (Togocel)";
     payout_phone: string;
-    qr_code?: string;
     created_at: string;
     updated_at: string;
   } | null;
@@ -100,7 +98,6 @@ export type TestStore = {
   payment_rails?: Row[];
   partner_bank_custody?: Row;
   bank_escrow_movements?: Row[];
-  qr_transfers?: Row[];
 };
 
 const listeners = new Set<(event: string, session: any) => void>();
@@ -248,7 +245,6 @@ function defaultStore(): TestStore {
         phone: "+22890112233",
         payout_operator: "Mixx by Yas (Togocel)",
         payout_phone: "+22890112233",
-        qr_code: deriveCyenooAccountCode("u-demo-2", "+22890112233"),
         country: "TG",
         role: "user",
         phone_verified: true,
@@ -266,7 +262,6 @@ function defaultStore(): TestStore {
         phone: "+22898445566",
         payout_operator: "Flooz (Moov)",
         payout_phone: "+22898445566",
-        qr_code: deriveCyenooAccountCode("u-demo-3", "+22898445566"),
         country: "TG",
         role: "user",
         phone_verified: true,
@@ -346,7 +341,6 @@ function defaultStore(): TestStore {
       last_reconciled_at: nowIso(0),
     },
     bank_escrow_movements: [],
-    qr_transfers: [],
   };
 }
 
@@ -1055,14 +1049,9 @@ export function createStubSupabaseClient(): SupabaseClient {
                 kyc_status: "verified",
                 payout_operator: "Mixx by Yas (Togocel)",
                 payout_phone: pPhone,
-                qr_code: deriveCyenooAccountCode(userId, pPhone),
               },
               error: null,
             };
-          }
-          if (!store.profile.qr_code) {
-            store.profile.qr_code = deriveCyenooAccountCode(store.profile.id, store.profile.phone);
-            saveStore(store);
           }
           return { data: store.profile, error: null };
         }
@@ -1080,7 +1069,6 @@ export function createStubSupabaseClient(): SupabaseClient {
           const payoutPhone = normalizePhone(
             args.p_payout_phone || store.session.user.user_metadata.payout_phone || store.profile?.payout_phone || phone
           );
-          const qrCode = store.profile?.qr_code || deriveCyenooAccountCode(userId, phone);
 
           store.profile = {
             id: userId,
@@ -1093,7 +1081,6 @@ export function createStubSupabaseClient(): SupabaseClient {
             kyc_status: "verified",
             payout_operator: payoutOperator,
             payout_phone: payoutPhone,
-            qr_code: qrCode,
             created_at: store.profile?.created_at || nowIso(0),
             updated_at: nowIso(0),
           };
@@ -1601,104 +1588,6 @@ export function createStubSupabaseClient(): SupabaseClient {
             data: null,
             error: { message: "Le paiement direct lors de la commande est désactivé. Rechargez votre portefeuille." },
           };
-
-        case "confirm_direct_qr_transfer": {
-          const amount = Math.round(Number(args.p_montant || 0));
-          const transferCode = String(args.p_transfer_code || `QRT-${Date.now()}`);
-          const phone = normalizePhone(args.p_recipient_phone);
-          const operator = normalizeEscrowOperator(args.p_recipient_operator);
-          const desc = String(args.p_description || "Envoi direct QR");
-          const payoutRef = String(args.p_payout_reference || `QRDIR-${Date.now()}`);
-          if (!Number.isFinite(amount) || amount <= 0) {
-            return { data: null, error: { message: "Montant invalide." } };
-          }
-          if (store.wallet.balance < amount) {
-            return { data: null, error: { message: "Solde insuffisant pour cet envoi direct." } };
-          }
-          if (store.disbursements.some((d) => d.commande_id === transferCode)) {
-            return { data: { already_sent: true, wallet: store.wallet }, error: null };
-          }
-          const balBefore = store.wallet.balance;
-          store.wallet.balance = balBefore - amount;
-          store.wallet.solde = store.wallet.balance;
-          store.wallet.updated_at = nowIso(0);
-
-          const matchedRecipient = store.extra_users.find((u) => normalizePhone(u.phone) === phone);
-          if (matchedRecipient) {
-            matchedRecipient.wallet_balance = Number(matchedRecipient.wallet_balance || 0) + amount;
-          }
-
-          store.wallet_ledger.unshift({
-            id: uuid(),
-            wallet_id: store.wallet.id,
-            entry_type: "direct_qr_send",
-            amount,
-            balance_before: balBefore,
-            balance_after: store.wallet.balance,
-            locked_before: store.wallet.locked_balance,
-            locked_after: store.wallet.locked_balance,
-            description: `Envoi direct QR (${transferCode}) → ${matchedRecipient?.full_name || phone} (${operator})`,
-            created_at: nowIso(0),
-          });
-
-          const txId = uuid();
-          store.transactions.unshift({
-            id: txId,
-            commande_id: transferCode,
-            account_id: store.wallet.account_id,
-            buyer_phone: normalizePhone(store.profile?.phone || store.session?.user?.phone),
-            seller_id: matchedRecipient?.id || null,
-            seller_phone: phone,
-            seller_country: "TG",
-            description: `${desc} (Direct QR)`,
-            amount,
-            commission: 0,
-            currency: "XOF",
-            status: "completed",
-            escrow_statut: "LIBERE",
-            delivery_delay: null,
-            conditions: null,
-            expedie_at: nowIso(0),
-            auto_release_at: null,
-            payout_reference: payoutRef,
-            payout_status: "ENVOYE_DIRECT",
-            created_at: nowIso(0),
-            updated_at: nowIso(0),
-            buyer_total: amount,
-            escrow_amount: 0,
-            seller_net: amount,
-            provider_code: "wallet",
-            payment_method: "QR Direct sans escrow",
-            payment_source: "wallet",
-            recipient_operator: operator,
-            buyer_operator: null,
-            funding_status: "funded",
-            corridor_country: "TG",
-          });
-
-          store.disbursements.unshift({
-            id: uuid(),
-            commande_id: transferCode,
-            payout_reference: payoutRef,
-            amount,
-            phone,
-            operator,
-            status: "ENVOYE_DIRECT",
-            created_at: nowIso(0),
-          });
-
-          store.notifications.unshift({
-            id: uuid(),
-            user_id: userId,
-            title: "Envoi QR direct effectué",
-            message: `${amount.toLocaleString("fr-FR")} F envoyés directement vers ${matchedRecipient?.full_name || phone} (${operator}) sans escrow. Réf : ${payoutRef}`,
-            is_read: false,
-            created_at: nowIso(0),
-          });
-          pushAudit(store, "direct_qr_transfer_sent", `${transferCode}: ${amount} F → ${phone} (${operator})`);
-          saveStore(store);
-          return { data: { success: true, payout_reference: payoutRef, wallet: store.wallet }, error: null };
-        }
 
         case "mark_notification_read": {
           const n = store.notifications.find((x) => x.id === args.p_notification_id);
@@ -2404,21 +2293,6 @@ export function createStubSupabaseClient(): SupabaseClient {
           pushAudit(store, "partner_bank_updated", `${bank.bank_name} (${bank.account_reference})`);
           saveStore(store);
           return { data: bank, error: null };
-        }
-
-        case "admin_list_qr_transfers":
-          return { data: { items: store.qr_transfers || [] }, error: null };
-
-        case "admin_cancel_qr_transfer": {
-          const list = store.qr_transfers || [];
-          const row = list.find((q) => q.id === args.p_transfer_id);
-          if (row && row.statut !== "ENVOYE_DIRECT") {
-            row.statut = "ANNULE";
-            row.ussd_message = args.p_reason || "Annulé par administration Cyenoo";
-            pushAudit(store, "admin_cancel_qr_transfer", `${row.transfer_code}`);
-            saveStore(store);
-          }
-          return { data: row || { statut: "ANNULE" }, error: null };
         }
 
         case "get_public_settings":

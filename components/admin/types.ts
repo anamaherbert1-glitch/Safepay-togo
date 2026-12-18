@@ -111,25 +111,6 @@ export type AdminDisbursementItem = {
   updated_at?: string | null;
 };
 
-export type AdminQrTransferItem = {
-  id: string;
-  transfer_code: string;
-  sender_user_id: string;
-  sender_phone: string;
-  sender_name?: string | null;
-  recipient_phone: string;
-  recipient_operator: string;
-  montant: number;
-  description: string;
-  statut: "EN_ATTENTE_SCAN" | "SCANNE_ATTENTE_BIOMETRIE" | "ENVOYE_DIRECT" | "ANNULE" | string;
-  scanned_by_phone?: string | null;
-  scanned_at?: string | null;
-  payout_reference?: string | null;
-  ussd_message?: string | null;
-  confirmed_at?: string | null;
-  created_at: string;
-};
-
 export type AdminWithdrawalItem = {
   id: string;
   user_name: string;

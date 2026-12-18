@@ -33,7 +33,6 @@ import type {
   AdminLedgerItem,
   AdminNotificationItem,
   AdminOverviewStats,
-  AdminQrTransferItem,
   AdminRechargeItem,
   AdminSection,
   AdminSupportTicket,
@@ -182,7 +181,6 @@ export function AdminCreatorShell() {
   const [feeSettings, setFeeSettings] = useState<AdminFeeSettings>(EMPTY_FEES);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [webhookLogs, setWebhookLogs] = useState<AdminWebhookLogItem[]>([]);
-  const [qrTransfers, setQrTransfers] = useState<AdminQrTransferItem[]>([]);
   const [infrastructure, setInfrastructure] = useState<AdminInfrastructureSummary>(DEFAULT_INFRA);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
@@ -330,7 +328,6 @@ export function AdminCreatorShell() {
         feeRes,
         auditRes,
         infraRes,
-        qrRes,
         apiInfraRes,
         apiDataRes,
       ] = await Promise.all([
@@ -349,7 +346,6 @@ export function AdminCreatorShell() {
         s.from("safepay_fee_settings").select("*").limit(1),
         s.rpc("admin_list_audit_logs"),
         s.rpc("admin_infrastructure_summary"),
-        s.rpc("admin_list_qr_transfers", { p_limit: 50 }),
         fetch("/api/admin/infrastructure", { headers: authHeaders })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
@@ -494,20 +490,6 @@ export function AdminCreatorShell() {
       if (Array.isArray(feeRes.data) && feeRes.data[0]) {
         setFeeSettings(feeRes.data[0] as AdminFeeSettings);
       }
-
-      // Merge QR transfers from Supabase + server memory
-      const dbQr: AdminQrTransferItem[] =
-        qrRes.data && Array.isArray((qrRes.data as { items?: AdminQrTransferItem[] }).items)
-          ? (qrRes.data as { items: AdminQrTransferItem[] }).items
-          : [];
-      const memQr: AdminQrTransferItem[] = Array.isArray(apiInfraRes?.qr_transfers)
-        ? apiInfraRes.qr_transfers
-        : [];
-      const qrMap = new Map<string, AdminQrTransferItem>();
-      for (const q of [...memQr, ...dbQr]) {
-        if (q?.id && !qrMap.has(q.id)) qrMap.set(q.id, q);
-      }
-      setQrTransfers(Array.from(qrMap.values()));
 
       // Merge 3-Layer Infrastructure summary
       const dbInfra =
@@ -1038,7 +1020,6 @@ export function AdminCreatorShell() {
               stats={stats}
               enterpriseBalance={enterpriseBalance}
               infrastructure={infrastructure}
-              qrTransfers={qrTransfers}
               disbursements={disbursements}
               series={series}
               days={days}
@@ -1060,7 +1041,6 @@ export function AdminCreatorShell() {
               transactions={transactions}
               rechargements={rechargements}
               disbursements={disbursements}
-              qrTransfers={qrTransfers}
               ledger={ledger}
               isSupabaseMode={isSupabaseMode}
               adminFetch={adminFetch}

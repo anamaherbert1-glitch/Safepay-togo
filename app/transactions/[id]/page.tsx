@@ -7,16 +7,14 @@ import {
   CheckCircle2,
   Clock,
   PackageCheck,
-  QrCode,
   ShieldCheck,
   Truck,
   Upload,
 } from "lucide-react";
-import QRCode from "qrcode";
 import { AppShell } from "@/components/navigation/AppShell";
 import { CardLineArtwork } from "@/components/ui/AmbientArtwork";
 import { createClient } from "@/lib/supabase/client";
-import { encodeCyenooQr, isSafeImageUrl } from "@/lib/qrEscrow";
+import { isSafeImageUrl } from "@/lib/safeUrl";
 
 type Transaction = {
   id: string;
@@ -98,8 +96,6 @@ export default function TransactionDetailPage() {
   const [reason, setReason] = useState("");
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [disputeOpen, setDisputeOpen] = useState(false);
-  const [qrOpen, setQrOpen] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -140,23 +136,6 @@ export default function TransactionDetailPage() {
     window.addEventListener("cyenoo-store-updated", onStore);
     return () => window.removeEventListener("cyenoo-store-updated", onStore);
   }, [load]);
-
-  async function showOrderQr() {
-    if (!tx) return;
-    const payload = encodeCyenooQr({
-      type: "cyenoo_order",
-      tx_id: tx.id,
-      commande_id: tx.commande_id || `#${tx.id.slice(0, 6)}`,
-      buyer_phone: tx.buyer_phone || undefined,
-      seller_phone: tx.seller_phone,
-      seller_operator: tx.recipient_operator || "Mixx by Yas (Togocel)",
-      amount: Number(tx.amount || 0),
-      description: tx.description,
-    });
-    const url = await QRCode.toDataURL(payload, { width: 220, margin: 2 });
-    setQrDataUrl(url);
-    setQrOpen((v) => !v);
-  }
 
   async function markShipped() {
     if (!tx) return;
@@ -303,15 +282,6 @@ export default function TransactionDetailPage() {
           <CardLineArtwork />
           <div className="sp-balance-top">
             <span>Montant bloqué en escrow</span>
-            <button
-              type="button"
-              className="sp-eye"
-              onClick={() => void showOrderQr()}
-              aria-label="Afficher le code QR"
-              title="Afficher le code QR"
-            >
-              <QrCode size={18} />
-            </button>
           </div>
           <div className="sp-total" style={{ margin: "6px 0 12px" }}>
             {money(tx.escrow_amount ?? tx.amount)}
@@ -341,16 +311,6 @@ export default function TransactionDetailPage() {
             </span>
           </div>
         </section>
-
-        {qrOpen && qrDataUrl && (
-          <section className="sp-section-card" style={{ display: "grid", justifyItems: "center", gap: 8 }}>
-            <strong style={{ fontSize: 14 }}>Code QR commande {tx.commande_id || ""}</strong>
-            <div style={{ background: "#fff", padding: 10, borderRadius: 14 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="QR commande" width={180} height={180} />
-            </div>
-          </section>
-        )}
 
         {statut === "EXPEDIE" && tx.auto_release_at && (
           <section className="sp-section-card sp-card-blue-soft" style={{ display: "flex", alignItems: "center", gap: 10 }}>

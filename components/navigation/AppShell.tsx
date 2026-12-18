@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Bell, Home, ScanLine, User } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Bell, Home, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getNotificationSoundEnabled, getTheme, type CyenooTheme } from "@/lib/preferences";
 import { playNotificationSound } from "@/lib/notificationSound";
@@ -10,8 +10,6 @@ import { useCyenooLanguage } from "@/lib/i18n";
 import { AmbientArtwork } from "@/components/ui/AmbientArtwork";
 import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { CyenooLockScreen } from "@/components/auth/CyenooLockScreen";
-import { QrScannerModal } from "@/components/ui/QrScannerModal";
-import { DirectQrBiometricPopup } from "@/components/ui/DirectQrBiometricPopup";
 
 const PROFILE_FLAG = "cyenoo-profile-complete";
 const BIO_FLAG = "cyenoo-biometric-unlocked";
@@ -59,7 +57,6 @@ function fallbackPath(pathname: string) {
 function headerTitle(pathname: string, en: boolean) {
   if (pathname.startsWith("/wallet/deposit")) return en ? "Top up" : "Recharger";
   if (pathname.startsWith("/wallet")) return "Portefeuille";
-  if (pathname.startsWith("/receive")) return en ? "My QR Code" : "Mon QR Code";
   if (pathname.startsWith("/transactions/new")) return en ? "New order" : "Nouvelle commande";
   if (pathname.startsWith("/transactions/")) return en ? "Order details" : "Détails escrow";
   if (pathname.startsWith("/transactions")) return "Transactions";
@@ -89,9 +86,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [lockUserName, setLockUserName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(() => memoryAvatarUrl);
   const [headerBalance, setHeaderBalance] = useState<number | null>(null);
-  const [currentUserId, setCurrentUserId] = useState("");
-  const [currentUserPhone, setCurrentUserPhone] = useState("");
-  const [qrOpen, setQrOpen] = useState(false);
 
   const leftItems = [
     { href: "/dashboard", label: en ? "Home" : "Accueil", Icon: Home },
@@ -156,8 +150,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           user = u2;
         }
-        if (user?.id) setCurrentUserId(user.id);
-        if (user?.phone) setCurrentUserPhone(user.phone);
 
         const cachedComplete =
           typeof window !== "undefined" &&
@@ -208,7 +200,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               const sec = secRes?.data as { biometric_enabled?: boolean } | null;
               const prof = Array.isArray(profRes?.data) ? profRes.data[0] : profRes?.data;
               if (prof?.full_name) setLockUserName(prof.full_name);
-              if (prof?.phone) setCurrentUserPhone(String(prof.phone));
               if (sec?.biometric_enabled) {
                 setLocked(true);
               }
@@ -301,12 +292,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       } catch {}
       setLocked(true);
     };
-    const onOpenScanner = () => setQrOpen(true);
     window.addEventListener("cyenoo-avatar-updated", onAvatarUpdated);
     window.addEventListener("cyenoo-theme-updated", onThemeUpdated);
     window.addEventListener("cyenoo-store-updated", onStoreUpdated);
     window.addEventListener("cyenoo-lock-app", onLockApp);
-    window.addEventListener("cyenoo-open-qr-scanner", onOpenScanner);
     window.addEventListener("pagehide", clearBiometricOnPageHide);
     return () => {
       active = false;
@@ -316,7 +305,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("cyenoo-theme-updated", onThemeUpdated);
       window.removeEventListener("cyenoo-store-updated", onStoreUpdated);
       window.removeEventListener("cyenoo-lock-app", onLockApp);
-      window.removeEventListener("cyenoo-open-qr-scanner", onOpenScanner);
       window.removeEventListener("pagehide", clearBiometricOnPageHide);
     };
   }, [router, pathname]);
@@ -400,19 +388,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
 
-        <div className="sp-nav-qr-slot">
-          <button
-            type="button"
-            className="sp-nav-qr-btn"
-            onClick={() => setQrOpen(true)}
-            aria-label="Scanner un QR code"
-            title="Scanner un QR code"
-          >
-            <ScanLine size={26} strokeWidth={2.4} aria-hidden="true" />
-          </button>
-          <small>Scanner</small>
-        </div>
-
         {rightItems.map(({ href, label, Icon }) => {
           const isProfile = href === "/profile";
           const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -435,11 +410,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
-
-      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
-      {currentUserId && (
-        <DirectQrBiometricPopup userId={currentUserId} userPhone={currentUserPhone} />
-      )}
     </div>
   );
 }

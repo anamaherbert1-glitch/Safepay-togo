@@ -6,7 +6,7 @@ import { ShieldAlert } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
 import { CyenooLoader } from "@/components/ui/CyenooLoader";
 import { createClient } from "@/lib/supabase/client";
-import { isSafeImageUrl } from "@/lib/qrEscrow";
+import { isSafeImageUrl } from "@/lib/safeUrl";
 
 type Dispute = {
   id: string;

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowDownLeft,
   ArrowLeftRight,
   Bell,
   CheckCircle2,
@@ -305,12 +304,6 @@ export default function DashboardPage() {
                   <Send size={21} strokeWidth={2.4} aria-hidden="true" />
                 </span>
                 <span>{en ? "Send" : "Envoyer"}</span>
-              </button>
-              <button type="button" className="sp-action" onClick={() => router.push("/receive")}>
-                <span className="sp-action-icon violet">
-                  <ArrowDownLeft size={24} strokeWidth={2.5} aria-hidden="true" />
-                </span>
-                <span>{en ? "Receive" : "Recevoir"}</span>
               </button>
               <button type="button" className="sp-action" onClick={() => router.push("/services")}>
                 <span className="sp-action-icon orange">

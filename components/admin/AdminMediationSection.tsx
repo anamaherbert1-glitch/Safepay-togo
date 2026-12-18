@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { isSafeImageUrl } from "@/lib/qrEscrow";
+import { isSafeImageUrl } from "@/lib/safeUrl";
 import {
   type AdminDisputeItem,
   type AdminFetchFn,

@@ -54,9 +54,6 @@ export async function GET(req: Request) {
     corridors: WAEMU_EXPANSION_CORRIDORS,
     bank_custody: infra.bankCustody,
     recent_movements: recentMemMovements.slice(0, 20),
-    qr_transfers: Array.from(mem.qrTransfers.values()).sort((a, b) =>
-      a.created_at < b.created_at ? 1 : -1
-    ),
     configured_secrets: {
       moov_direct: Boolean(process.env.MOOV_FLOOZ_API_URL && process.env.MOOV_FLOOZ_API_KEY),
       yas_direct: Boolean(process.env.YAS_MIXX_API_URL && process.env.YAS_MIXX_API_KEY),
@@ -135,31 +132,6 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, bank_custody: infra.bankCustody });
-  }
-
-  if (action === "cancel_qr_transfer") {
-    const transferId = String(body.transfer_id || "").trim();
-    if (!transferId) {
-      return NextResponse.json({ error: "ID de transfert QR requis." }, { status: 400 });
-    }
-    const mem = getServerEscrowMemory();
-    const row = mem.qrTransfers.get(transferId);
-    if (row) {
-      if (row.statut === "ENVOYE_DIRECT") {
-        return NextResponse.json({ error: "Transfert déjà exécuté." }, { status: 409 });
-      }
-      row.statut = "ANNULE";
-      row.ussd_message = "Annulé par administration Cyenoo";
-      mem.qrTransfers.set(transferId, row);
-    }
-    if (auth.supabaseAdmin) {
-      await auth.supabaseAdmin
-        .from("qr_transfers")
-        .update({ statut: "ANNULE", ussd_message: "Annulé par administration Cyenoo" })
-        .eq("id", transferId)
-        .neq("statut", "ENVOYE_DIRECT");
-    }
-    return NextResponse.json({ success: true, statut: "ANNULE" });
   }
 
   return NextResponse.json({ error: "Action inconnue." }, { status: 400 });

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  QrCode,
   RefreshCw,
   Search,
   Send,
@@ -24,7 +23,6 @@ import {
   type AdminDisbursementItem,
   type AdminFetchFn,
   type AdminLedgerItem,
-  type AdminQrTransferItem,
   type AdminRechargeItem,
   type AdminTxItem,
   type AdminUserItem,
@@ -40,7 +38,6 @@ type Props = {
   transactions: AdminTxItem[];
   rechargements: AdminRechargeItem[];
   disbursements: AdminDisbursementItem[];
-  qrTransfers: AdminQrTransferItem[];
   ledger: AdminLedgerItem[];
   isSupabaseMode: boolean;
   adminFetch: AdminFetchFn;
@@ -75,17 +72,15 @@ export function AdminOperationsSection({
   transactions,
   rechargements,
   disbursements,
-  qrTransfers,
   ledger,
   isSupabaseMode,
   adminFetch,
   onRefresh,
   notifyToast,
 }: Props) {
-  const [subtab, setSubtab] = useState<"users" | "transactions" | "qr" | "payouts" | "rechargements">(
+  const [subtab, setSubtab] = useState<"users" | "transactions" | "payouts" | "rechargements">(
     initialTab === "transactions" ||
       initialTab === "rechargements" ||
-      initialTab === "qr" ||
       initialTab === "payouts"
       ? initialTab
       : "users"
@@ -158,18 +153,6 @@ export function AdminOperationsSection({
       );
     });
   }, [transactions, txFilter, opFilter, search]);
-
-  const filteredQr = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return qrTransfers;
-    return qrTransfers.filter(
-      (item) =>
-        item.transfer_code.toLowerCase().includes(q) ||
-        item.sender_phone.toLowerCase().includes(q) ||
-        item.recipient_phone.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q)
-    );
-  }, [qrTransfers, search]);
 
   const pendingPayouts = useMemo(
     () =>
@@ -594,28 +577,6 @@ export function AdminOperationsSection({
     }
   }
 
-  async function cancelQrTransfer(item: AdminQrTransferItem) {
-    setBusy(true);
-    try {
-      const s = createClient();
-      await s.rpc("admin_cancel_qr_transfer", {
-        p_transfer_id: item.id,
-        p_reason: "Annulé par administration Cyenoo",
-      });
-      await adminFetch("/api/admin/infrastructure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel_qr_transfer", transfer_id: item.id }),
-      }).catch(() => {});
-      notifyToast(`Transfert QR ${item.transfer_code} annulé.`);
-      await onRefresh();
-    } catch (err) {
-      notifyToast(err instanceof Error ? err.message : "Annulation QR impossible.", true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const selectedTxStatus = selectedTx ? toCanonicalOrderStatus(selectedTx) : null;
   const selectedUserStats = selectedUser
     ? usersWithStats.find((entry) => entry.user.id === selectedUser.id)
@@ -646,15 +607,6 @@ export function AdminOperationsSection({
           <button
             type="button"
             role="tab"
-            aria-selected={subtab === "qr"}
-            className={`cs-tab${subtab === "qr" ? " active" : ""}`}
-            onClick={() => setSubtab("qr")}
-          >
-            Transferts QR Directs ({qrTransfers.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={subtab === "payouts"}
             className={`cs-tab${subtab === "payouts" ? " active" : ""}`}
             onClick={() => setSubtab("payouts")}
@@ -681,9 +633,7 @@ export function AdminOperationsSection({
             placeholder={
               subtab === "users"
                 ? "Rechercher nom, numéro, retrait…"
-                : subtab === "qr"
-                  ? "Rechercher code QRT, expéditeur, bénéficiaire…"
-                  : "Rechercher référence Cyenoo, ID opérateur, numéro…"
+                : "Rechercher référence Cyenoo, ID opérateur, numéro…"
             }
           />
         </div>
@@ -885,99 +835,6 @@ export function AdminOperationsSection({
                       </tr>
                     );
                   })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {subtab === "qr" && (
-        <section className="cs-card" style={{ display: "grid", gap: 14 }}>
-          <div className="cs-card-head" style={{ marginBottom: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <QrCode size={18} color="var(--cs-accent)" />
-              <div>
-                <h2 className="cs-card-title">Transferts QR Directs (Sans blocage Escrow)</h2>
-                <p className="cs-card-sub">
-                  Correspondance stricte du numéro destinataire + confirmation biométrique chez l&apos;expéditeur
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="cs-table-wrap">
-            <table className="cs-table">
-              <thead>
-                <tr>
-                  <th>Code QR &amp; Objet</th>
-                  <th>Expéditeur</th>
-                  <th>Destinataire Mobile Money</th>
-                  <th>Statut</th>
-                  <th className="cs-num">Montant</th>
-                  <th className="cs-num">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredQr.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: 32, color: "var(--cs-muted)" }}>
-                      Aucun transfert QR direct enregistré.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredQr.map((qr) => (
-                    <tr key={qr.id}>
-                      <td>
-                        <strong className="tabular-nums" style={{ display: "block" }}>
-                          {qr.transfer_code}
-                        </strong>
-                        <span style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                          {qr.description} · {formatDateTime(qr.created_at)}
-                        </span>
-                      </td>
-                      <td>
-                        <strong style={{ display: "block" }}>{qr.sender_name || "Expéditeur"}</strong>
-                        <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                          {qr.sender_phone}
-                        </span>
-                      </td>
-                      <td>
-                        <strong style={{ display: "block" }}>{qr.recipient_operator}</strong>
-                        <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                          {qr.recipient_phone}
-                        </span>
-                      </td>
-                      <td>
-                        {qr.statut === "ENVOYE_DIRECT" ? (
-                          <span className="cs-status success"><CheckCircle2 size={15} /> Envoyé Direct</span>
-                        ) : qr.statut === "SCANNE_ATTENTE_BIOMETRIE" ? (
-                          <span className="cs-status info"><ShieldCheck size={15} /> Attente Biométrie</span>
-                        ) : qr.statut === "ANNULE" ? (
-                          <span className="cs-status muted">Annulé</span>
-                        ) : (
-                          <span className="cs-status warning"><Clock size={15} /> Attente Scan</span>
-                        )}
-                      </td>
-                      <td className="cs-num" style={{ fontWeight: 700 }}>{formatFcfa(qr.montant)}</td>
-                      <td className="cs-num">
-                        {qr.statut === "EN_ATTENTE_SCAN" || qr.statut === "SCANNE_ATTENTE_BIOMETRIE" ? (
-                          <button
-                            type="button"
-                            className="cs-btn cs-btn-danger cs-btn-sm"
-                            disabled={busy}
-                            onClick={() => void cancelQrTransfer(qr)}
-                          >
-                            Annuler
-                          </button>
-                        ) : (
-                          <span className="tabular-nums" style={{ fontSize: 12, color: "var(--cs-muted)" }}>
-                            {qr.payout_reference || "—"}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
                 )}
               </tbody>
             </table>

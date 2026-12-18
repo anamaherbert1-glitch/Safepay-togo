@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronDown, ScanLine, Send, Wallet } from "lucide-react";
+import { AlertTriangle, ChevronDown, Send, Wallet } from "lucide-react";
 import { AppShell } from "@/components/navigation/AppShell";
 import { createClient } from "@/lib/supabase/client";
 import { SAFE_PAY_COUNTRIES, onlyPhoneCharacters, validatePhone } from "@/lib/phone";
@@ -268,7 +268,7 @@ export default function NewTransactionPage() {
                 <strong className="tabular-nums">{money(numericAmount)}</strong>
               </div>
               <small style={{ fontSize: 11.5, opacity: 0.85 }}>
-                Escrow protégé ({feeConfig.percent}% = {money(estimatedCommission)} · Net {money(sellerNet)}) — Pour envoyer sans escrow, scannez un QR code.
+                Escrow protégé ({feeConfig.percent}% = {money(estimatedCommission)} · Net {money(sellerNet)})
               </small>
             </div>
           )}
@@ -296,25 +296,14 @@ export default function NewTransactionPage() {
             </p>
           )}
 
-          <div className="sp-action-stack">
-            <button
-              type="submit"
-              className="safepay-primary cyenoo-primary"
-              disabled={busy || insufficientBalance}
-            >
-              <Send size={17} strokeWidth={2.4} />
-              <span>{busy ? "Blocage…" : "Commander"}</span>
-            </button>
-            <button
-              type="button"
-              className="sp-secondary-button"
-              onClick={() => window.dispatchEvent(new Event("cyenoo-open-qr-scanner"))}
-              title="Scanner le QR code d'un compte Cyenoo pour envoyer sans escrow"
-            >
-              <ScanLine size={17} strokeWidth={2.3} />
-              <span>Scanner QR</span>
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="safepay-primary cyenoo-primary"
+            disabled={busy || insufficientBalance}
+          >
+            <Send size={17} strokeWidth={2.4} />
+            <span>{busy ? "Blocage…" : "Commander"}</span>
+          </button>
         </form>
       </section>
     </AppShell>
